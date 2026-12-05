@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en" data-theme="moonlit">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1f1a">
+  <meta name="color-scheme" content="dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Shrew Train">
+  <meta name="application-name" content="Shrew Train">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="description" content="Shrew Train — a cozy nocturnal forest Snakebird puzzle. Guide a caravan of baby shrews across mossy ledges, recruit strays to grow, push mossy stones, and reach the glowing hollow burrow.">
+  <title>Shrew Train — A Nocturnal Forest Puzzle</title>
+  <link rel="canonical" href="https://shrewtrain.win/">
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./site.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Shrew Train">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Shrew Train — A Nocturnal Forest Puzzle">
+  <meta property="og:description" content="Guide a caravan of nocturnal shrews across moonlit mossy ledges, recruit stray shrews to grow, push mossy stones, and reach the glowing burrow.">
+  <meta property="og:url" content="https://shrewtrain.win/">
+  <meta property="og:image" content="https://shrewtrain.win/og-image.png">
+  <meta property="og:image:secure_url" content="https://shrewtrain.win/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Shrew Train — nocturnal forest Snakebird puzzle with a caravan of shrews on mossy ledges">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Shrew Train — A Nocturnal Forest Puzzle">
+  <meta name="twitter:description" content="Guide a caravan of nocturnal shrews across moonlit mossy ledges, recruit stray shrews to grow, and reach the glowing burrow.">
+  <meta name="twitter:image" content="https://shrewtrain.win/og-image.png">
+  <meta name="twitter:image:alt" content="Shrew Train — nocturnal forest Snakebird puzzle">
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Full-bleed nocturnal forest canvas -->
+    <canvas id="game-canvas" aria-label="Shrew Train nocturnal forest puzzle"></canvas>
+
+    <!-- Top HUD -->
+    <header class="top-bar" id="top-bar">
+      <div class="top-row">
+        <div class="brand" aria-label="Shrew Train">
+          <span class="brand-mark" data-icon="shrew"></span>
+          <span class="brand-title">Shrew <b>Train</b></span>
+        </div>
+
+        <nav class="action-cluster" aria-label="Game menu">
+          <button type="button" id="btn-daily" class="icon-btn" title="Daily Forest" aria-label="Daily forest"><span data-icon="daily"></span><span class="btn-lbl">Daily</span></button>
+          <button type="button" id="btn-difficulty" class="icon-btn" title="Forest &amp; Difficulty (L)" aria-label="Forest and difficulty"><span data-icon="forest"></span><span class="btn-lbl">Forest</span></button>
+          <button type="button" id="btn-hint" class="icon-btn icon-btn-accent" title="Exact BFS Hint (H)" aria-label="Hint"><span data-icon="hint"></span><span class="btn-lbl">Hint</span></button>
+          <button type="button" id="btn-help" class="icon-btn" title="How to Play (?)" aria-label="How to play"><span data-icon="help"></span></button>
+          <button type="button" id="btn-theme" class="icon-btn" title="Switch Forest Theme (T)" aria-label="Switch theme"><span data-icon="palette"></span></button>
+          <button type="button" id="btn-mute" class="icon-btn" title="Toggle Sound (M)" aria-label="Mute sound" aria-pressed="false"></button>
+          <button type="button" id="btn-fullscreen" class="icon-btn hidden" title="Toggle Fullscreen (F)" aria-label="Toggle fullscreen" aria-pressed="false"></button>
+        </nav>
+      </div>
+
+      <div class="scoreboard" role="status" aria-label="Level status">
+        <div class="stat stat-level">
+          <span class="stat-k" id="hud-level-k">Trail</span>
+          <span class="stat-v" id="hud-level">01</span>
+        </div>
+        <div class="stat">
+          <span class="stat-k">Par</span>
+          <span class="stat-v" id="hud-par">—</span>
+        </div>
+        <div class="stat stat-moves">
+          <span class="stat-k">Moves</span>
+          <span class="stat-v" id="hud-moves">0</span>
+        </div>
+        <div class="stat stat-shrews">
+          <span class="stat-k">Strays</span>
+          <span class="stat-v" id="hud-shrews">0</span>
+        </div>
+        <div class="stat stat-streak" title="Solved streak">
+          <span class="stat-k">Streak</span>
+          <span class="stat-v" id="hud-streak">0</span>
+        </div>
+        <div class="stat stat-forest">
+          <span class="stat-k">Woods</span>
+          <span class="stat-v" id="lbl-diff">Canopy</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Free stage area -->
+    <main class="stage-wrap" id="stage">
+      <div id="stage-toast" class="stage-toast" aria-live="polite"></div>
+
+      <div id="oops-banner" class="oops-banner hidden" role="alert">
+        <span id="oops-text">Tumbled into the mist!</span>
+        <div class="oops-actions">
+          <button type="button" id="btn-oops-undo" class="dock-btn dock-btn-primary"><span data-icon="undo"></span>Undo</button>
+          <button type="button" id="btn-oops-reset" class="dock-btn"><span data-icon="reset"></span>Reset</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom dock: mobile D-pad + quick actions -->
+    <footer class="bottom-dock" id="bottom-dock">
+      <div id="mobile-dpad" class="mobile-dpad" aria-label="Directional pad">
+        <button type="button" class="dpad-btn dpad-up" data-dir="up" aria-label="Move up"><span data-icon="up"></span></button>
+        <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Move left"><span data-icon="left"></span></button>
+        <button type="button" class="dpad-btn dpad-down" data-dir="down" aria-label="Move down"><span data-icon="down"></span></button>
+        <button type="button" class="dpad-btn dpad-right" data-dir="right" aria-label="Move right"><span data-icon="right"></span></button>
+      </div>
+
+      <div class="dock-controls">
+        <button type="button" id="btn-undo" class="dock-btn" title="Undo move (Z)"><span data-icon="undo"></span>Undo</button>
+        <button type="button" id="btn-reset" class="dock-btn" title="Reset trail (R)"><span data-icon="reset"></span>Reset</button>
+        <button type="button" id="btn-new-level" class="dock-btn" title="Next trail (N)">Next<span data-icon="next"></span></button>
+      </div>
+    </footer>
+
+    <div id="scrim" class="scrim"></div>
+
+    <!-- Forest Difficulty & Customizer Drawer -->
+    <aside id="drawer-difficulty" class="drawer hidden" role="dialog" aria-modal="true" aria-label="Forest difficulty and customizer">
+      <div class="drawer-header">
+        <h2><span data-icon="forest"></span>Forest Trails</h2>
+        <button type="button" class="close-btn" data-close="drawer-difficulty" aria-label="Close"><span data-icon="close"></span></button>
+      </div>
+      <div class="drawer-body">
+        <div class="preset-grid" id="preset-grid"></div>
+
+        <div class="custom-section">
+          <h3>Custom Clearing</h3>
+          <div class="slider-row">
+            <label for="opt-width">Width <strong id="val-width">10</strong></label>
+            <input id="opt-width" type="range" min="8" max="13" value="10">
+          </div>
+          <div class="slider-row">
+            <label for="opt-height">Height <strong id="val-height">8</strong></label>
+            <input id="opt-height" type="range" min="6" max="10" value="8">
+          </div>
+          <div class="slider-row">
+            <label for="opt-strays">Stray Shrews <strong id="val-strays">3</strong></label>
+            <input id="opt-strays" type="range" min="2" max="5" value="3">
+          </div>
+          <div class="slider-row">
+            <label for="opt-stones">Mossy Stones <strong id="val-stones">0</strong></label>
+            <input id="opt-stones" type="range" min="0" max="2" value="0">
+          </div>
+
+          <label class="toggle-row">
+            <input id="opt-brambles" type="checkbox" checked>
+            <span>Include thorny brambles</span>
+          </label>
+
+          <div class="seed-row">
+            <input id="opt-seed" type="text" placeholder="Custom seed (optional)" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <button type="button" id="btn-apply-custom" class="dock-btn dock-btn-primary">Play</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Daily Forest Modal -->
+    <div id="modal-daily" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="daily-title">
+      <div class="modal-card">
+        <button type="button" class="close-btn modal-close" data-close="modal-daily" aria-label="Close"><span data-icon="close"></span></button>
+        <div class="modal-badge"><span data-icon="moon"></span>Daily Forest</div>
+        <h2 id="daily-title">Today's Trail</h2>
+        <p id="daily-date" class="modal-sub">2026-12-05 · Canopy</p>
+        <p id="daily-status" class="modal-copy">Everyone gets the same moonlit puzzle today. Recruit every stray shrew and guide the caravan home.</p>
+        <div id="daily-best" class="daily-best hidden"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-play-daily" class="dock-btn dock-btn-primary dock-btn-xl" data-primary>Play Daily</button>
+          <button type="button" id="btn-copy-daily" class="dock-btn"><span data-icon="share"></span>Copy Link</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- How to Play Modal -->
+    <div id="modal-help" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="modal-card modal-card-wide">
+        <button type="button" class="close-btn modal-close" data-close="modal-help" aria-label="Close"><span data-icon="close"></span></button>
+        <div class="modal-badge"><span data-icon="shrew"></span>Caravan Guide</div>
+        <h2 id="help-title">How to Play</h2>
+        <ul class="help-list">
+          <li><strong>Move the caravan:</strong> Use <kbd>Arrow</kbd> / <kbd>WASD</kbd>, swipe (keep dragging to keep walking), tap a glowing tile beside the leader, hold the D-pad, or use a gamepad.</li>
+          <li><strong>Gravity rules:</strong> Your whole shrew train stays up as long as <em>even one</em> shrew rests on mossy ground, a stray shrew, or a grounded stone.</li>
+          <li><strong>Recruit strays:</strong> Step onto curled-up stray shrews to grow your train by +1 — longer trains can climb higher and bridge wider gaps!</li>
+          <li><strong>Push mossy stones:</strong> Nudge boulders into gaps or onto ledges to build stepping stones.</li>
+          <li><strong>Watch for thorns:</strong> Falling onto thorny brambles or into the misty abyss triggers an oops — press <kbd>Z</kbd> to undo anytime, or hold it to rewind.</li>
+          <li><strong>Reach the burrow:</strong> Once all strays join the train, the hollow tree burrow glows golden. Step inside to win!</li>
+          <li><strong>Shortcuts:</strong> <kbd>R</kbd> reset · <kbd>H</kbd> hint · <kbd>N</kbd> next · <kbd>L</kbd> trails · <kbd>T</kbd> theme · <kbd>M</kbd> sound. Gamepad: <kbd>B</kbd> undo · <kbd>Y</kbd> reset · <kbd>X</kbd> hint · <kbd>Start</kbd> trails · <kbd>Select</kbd> help — every menu works with the D-pad and <kbd>A</kbd>.</li>
+        </ul>
+        <div class="modal-actions">
+          <button type="button" class="dock-btn dock-btn-primary" data-close="modal-help" data-primary>Got it</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Victory Modal -->
+    <div id="modal-win" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
+      <div class="modal-card">
+        <div class="win-crest" id="win-crest"><span data-icon="sparkle"></span></div>
+        <h2 id="win-title">Safe in the Burrow!</h2>
+        <p id="win-detail" class="modal-sub">Cleared in 14 moves (Par 14)</p>
+        <div id="win-badges" class="win-badges"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-win-next" class="dock-btn dock-btn-primary dock-btn-xl" data-primary>Next Trail<span data-icon="next"></span></button>
+          <button type="button" id="btn-share" class="dock-btn"><span data-icon="share"></span>Share</button>
+          <button type="button" id="btn-replay-level" class="dock-btn"><span data-icon="reset"></span>Replay</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <noscript>
+    <p class="noscript">Shrew Train is a browser puzzle game and needs JavaScript to run.</p>
+  </noscript>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
