@@ -36,9 +36,26 @@ test('every data-icon and icon() call names a defined icon', () => {
   }
 });
 
-test('mobile D-pad covers all four cardinal directions', () => {
-  const dirs = [...html.matchAll(/class="dpad-btn[^"]*" data-dir="(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(new Set(dirs), new Set(['up', 'down', 'left', 'right']));
+test('touch controls leave the board clear and keep the three dock actions', () => {
+  assert.doesNotMatch(html, /mobile-dpad|dpad-btn/);
+  assert.doesNotMatch(main, /bindDpad/);
+  const dock = html.match(/<footer[^>]+id="bottom-dock">([\s\S]*?)<\/footer>/)[1];
+  assert.deepEqual([...dock.matchAll(/<button[^>]+id="([^"]+)"/g)].map((m) => m[1]),
+    ['btn-undo', 'btn-reset', 'btn-new-level']);
+});
+
+test('preloaded HUD fonts are self-hosted, declared in CSS, and cached immutably', () => {
+  const fonts = [...html.matchAll(/rel="preload" href="\.\/src\/fonts\/([^"]+)" as="font" type="font\/woff2" crossorigin/g)]
+    .map((match) => match[1]);
+  assert.ok(fonts.some((file) => file.startsWith('playfair-display-')));
+  assert.ok(fonts.some((file) => file.startsWith('eb-garamond-')));
+  for (const file of fonts) {
+    assert.ok(css.includes(`url("./fonts/${file}")`), `preloaded font ${file} has no @font-face`);
+  }
+  for (const [, file] of css.matchAll(/url\("\.\/fonts\/([^"]+)"\)/g)) {
+    assert.ok(existsSync(new URL(`src/fonts/${file}`, root)), `missing font ${file}`);
+  }
+  assert.match(headers, /\/src\/fonts\/\*\n\s+Cache-Control: public, max-age=31536000, immutable/);
 });
 
 test('all shipped PWA, icon, OG, and header assets exist', () => {

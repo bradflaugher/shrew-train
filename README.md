@@ -1,12 +1,18 @@
 # Shrew Train
 
-A cozy nocturnal forest Snakebird puzzle at [shrewtrain.win](https://shrewtrain.win).
+**[shrewtrain.win](https://shrewtrain.win/)**
+
+<p align="center">
+  <img src="docs/gameplay.gif" width="100%" alt="Shrew Train gameplay: a cozy caravan of shrews holding onto each other's tails through a painterly moonlit forest, recruiting strays perched in saplings and climbing toward a hearth-lit hollow oak burrow.">
+</p>
+
+A cozy nocturnal forest caravan puzzle at [shrewtrain.win](https://shrewtrain.win).
 
 In nature, baby shrews travel in a **caravan**, each holding onto the tail of the one in front of it. In **Shrew Train**, you guide a moonlit caravan across floating mossy ledges, recruit curled-up stray shrews to grow longer, nudge mossy stones into gaps, dodge thorny brambles, and slip into the glowing hollow tree burrow.
 
 ## Features
 
-- **Authentic Snakebird gravity & stone physics** — your entire caravan stays aloft as long as even one shrew rests on mossy ground, a stray shrew, or a grounded stone.
+- **Cantilever gravity & stone physics** — your entire caravan stays aloft as long as even one shrew rests on mossy ground, a stray shrew perched in a sapling, or a grounded stone.
 - **Exact BFS solver & live hints** — every procedural trail is verified solvable with optimal Par, and the Hint button (`H`) computes the exact optimal next step from your current state.
 - **4 Forest Tiers + Custom Clearing** — *Sprout*, *Canopy*, *Deepwood*, and *Moonhollow*, plus a Daily Forest (`?daily=YYYY-MM-DD`) and shareable `?seed=` URLs.
 - **3 Nocturnal Forest Themes** — *Moonlit Moss*, *Mushroom Glade*, and *Autumn Hollow* on a crisp HiDPI 2D Canvas with bioluminescent fireflies and procedural WebAudio foley.
@@ -16,7 +22,7 @@ In nature, baby shrews travel in a **caravan**, each holding onto the tail of th
 
 | Action | Keyboard | Touch / Pointer | Gamepad |
 | --- | --- | --- | --- |
-| Move | Arrow keys / `WASD` (hold to repeat) | Swipe (keep dragging to keep walking), D-pad (hold, or slide between arrows), or tap a glowing tile beside the leader | D-Pad / Left Stick |
+| Move | Arrow keys / `WASD` (hold to repeat) | Swipe (keep dragging to keep walking), or tap a glowing tile beside the leader | D-Pad / Left Stick |
 | Undo | `Z` / `U` / `Backspace` (hold to rewind) | Undo button (hold to rewind) | `B` / `LB` (hold to rewind) |
 | Reset | `R` | Reset button | `Y` / `RB` |
 | Exact Hint | `H` | Hint button | `X` |

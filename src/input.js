@@ -1,4 +1,4 @@
-// Shrew Train — small, DOM-free input helpers shared by keyboard, touch, and the on-screen D-pad.
+// Shrew Train — small, DOM-free input helpers shared by keyboard and touch.
 // Kept pure (timers and clocks are injectable) so Node tests can drive them directly.
 
 /**

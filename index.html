@@ -12,7 +12,7 @@
   <meta name="application-name" content="Shrew Train">
   <meta name="format-detection" content="telephone=no">
   <meta name="robots" content="index, follow, max-image-preview:large">
-  <meta name="description" content="Shrew Train — a cozy nocturnal forest Snakebird puzzle. Guide a caravan of baby shrews across mossy ledges, recruit strays to grow, push mossy stones, and reach the glowing hollow burrow.">
+  <meta name="description" content="Shrew Train — a cozy nocturnal forest caravan puzzle. Guide a train of baby shrews across mossy ledges, recruit strays perched in saplings, push mossy stones, and reach the glowing hollow burrow.">
   <title>Shrew Train — A Nocturnal Forest Puzzle</title>
   <link rel="canonical" href="https://shrewtrain.win/">
   <link rel="icon" href="./favicon.ico" sizes="any">
@@ -31,12 +31,14 @@
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Shrew Train — nocturnal forest Snakebird puzzle with a caravan of shrews on mossy ledges">
+  <meta property="og:image:alt" content="Shrew Train — painterly nocturnal forest puzzle with a caravan of shrews on mossy ledges">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Shrew Train — A Nocturnal Forest Puzzle">
   <meta name="twitter:description" content="Guide a caravan of nocturnal shrews across moonlit mossy ledges, recruit stray shrews to grow, and reach the glowing burrow.">
   <meta name="twitter:image" content="https://shrewtrain.win/og-image.png">
-  <meta name="twitter:image:alt" content="Shrew Train — nocturnal forest Snakebird puzzle">
+  <meta name="twitter:image:alt" content="Shrew Train — painterly nocturnal forest caravan puzzle">
+  <link rel="preload" href="./src/fonts/playfair-display-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./src/fonts/eb-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
@@ -104,15 +106,7 @@
       </div>
     </main>
 
-    <!-- Bottom dock: mobile D-pad + quick actions -->
     <footer class="bottom-dock" id="bottom-dock">
-      <div id="mobile-dpad" class="mobile-dpad" aria-label="Directional pad">
-        <button type="button" class="dpad-btn dpad-up" data-dir="up" aria-label="Move up"><span data-icon="up"></span></button>
-        <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Move left"><span data-icon="left"></span></button>
-        <button type="button" class="dpad-btn dpad-down" data-dir="down" aria-label="Move down"><span data-icon="down"></span></button>
-        <button type="button" class="dpad-btn dpad-right" data-dir="right" aria-label="Move right"><span data-icon="right"></span></button>
-      </div>
-
       <div class="dock-controls">
         <button type="button" id="btn-undo" class="dock-btn" title="Undo move (Z)"><span data-icon="undo"></span>Undo</button>
         <button type="button" id="btn-reset" class="dock-btn" title="Reset trail (R)"><span data-icon="reset"></span>Reset</button>
@@ -186,9 +180,9 @@
         <div class="modal-badge"><span data-icon="shrew"></span>Caravan Guide</div>
         <h2 id="help-title">How to Play</h2>
         <ul class="help-list">
-          <li><strong>Move the caravan:</strong> Use <kbd>Arrow</kbd> / <kbd>WASD</kbd>, swipe (keep dragging to keep walking), tap a glowing tile beside the leader, hold the D-pad, or use a gamepad.</li>
+          <li><strong>Move the caravan:</strong> Use <kbd>Arrow</kbd> / <kbd>WASD</kbd>, swipe (keep dragging to keep walking), tap a glowing tile beside the leader, or use a gamepad.</li>
           <li><strong>Gravity rules:</strong> Your whole shrew train stays up as long as <em>even one</em> shrew rests on mossy ground, a stray shrew, or a grounded stone.</li>
-          <li><strong>Recruit strays:</strong> Step onto curled-up stray shrews to grow your train by +1 — longer trains can climb higher and bridge wider gaps!</li>
+          <li><strong>Recruit strays:</strong> Step into the tree forks where stray shrews nest to grow your train by +1 — longer trains can climb higher and bridge wider gaps!</li>
           <li><strong>Push mossy stones:</strong> Nudge boulders into gaps or onto ledges to build stepping stones.</li>
           <li><strong>Watch for thorns:</strong> Falling onto thorny brambles or into the misty abyss triggers an oops — press <kbd>Z</kbd> to undo anytime, or hold it to rewind.</li>
           <li><strong>Reach the burrow:</strong> Once all strays join the train, the hollow tree burrow glows golden. Step inside to win!</li>

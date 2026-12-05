@@ -1,7 +1,7 @@
 // Shrew Train — Main controller wiring engine, 2D nocturnal renderer, audio, keyboard,
-// touch/swipe/D-pad/tap-adjacent, gamepad, URL seeds/daily, and localStorage persistence.
+// swipe/tap-adjacent, gamepad, URL seeds/daily, and localStorage persistence.
 //
-// Input model: every source (keys, swipe, D-pad, tap, gamepad) funnels into handleMove(),
+// Input model: every source (keys, swipe, tap, gamepad) funnels into handleMove(),
 // which returns whether a held input may keep repeating. Dialogs are fully drivable from
 // the keyboard and a gamepad through one shared focus-navigation path.
 
@@ -92,7 +92,6 @@ class ShrewTrainApp {
     this.navMode = null;
     this.hudPrev = {};
     this.keyHold = new HoldRepeater(MOVE_REPEAT);
-    this.padHold = new HoldRepeater(MOVE_REPEAT);
     this.undoHold = new HoldRepeater(UNDO_REPEAT);
 
     this.sound = new SoundFX();
@@ -320,7 +319,6 @@ class ShrewTrainApp {
     this.winTimer = null;
     this.landTimer = null;
     this.keyHold.stop();
-    this.padHold.stop();
     this.undoHold.stop();
   }
 
@@ -506,7 +504,7 @@ class ShrewTrainApp {
     }
   }
 
-  /** Update a scoreboard value, giving it a little pop when it changes mid-level. */
+  /** Update a scoreboard value, briefly highlighting changes during a puzzle. */
   setStat(id, text) {
     const el = $(id);
     const before = this.hudPrev[id];
@@ -536,7 +534,6 @@ class ShrewTrainApp {
     this.closeAllOverlays(false);
     this.lastFocus = restore && restore !== document.body ? restore : null;
     this.keyHold.stop();
-    this.padHold.stop();
     this.undoHold.stop();
     el.classList.remove('hidden');
     $('scrim').classList.add('show');
@@ -762,90 +759,6 @@ class ShrewTrainApp {
       this.startSeed(seed, this.difficulty, opts);
       this.showToast(`Custom Clearing · ${opts.width}×${opts.height}`);
     });
-
-    this.bindDpad();
-  }
-
-  /**
-   * On-screen D-pad as one pointer surface: acts on touch-down, repeats while held,
-   * and follows the thumb as it slides from arrow to arrow without lifting.
-   */
-  bindDpad() {
-    const pad = $('mobile-dpad');
-    const buttons = [...pad.querySelectorAll('.dpad-btn')];
-    let activeId = null;
-    let current = null;
-    let centers = [];
-
-    const measure = () => {
-      centers = buttons.map((btn) => {
-        const r = btn.getBoundingClientRect();
-        return { btn, x: r.left + r.width / 2, y: r.top + r.height / 2, reach: Math.max(r.width, r.height) * 0.95 };
-      });
-    };
-
-    // Nearest arrow wins, so the gaps and the halo around the pad are live too.
-    const buttonAt = (x, y) => {
-      let best = null;
-      let bestDist = Infinity;
-      for (const c of centers) {
-        const d = Math.hypot(x - c.x, y - c.y);
-        if (d < c.reach && d < bestDist) {
-          best = c.btn;
-          bestDist = d;
-        }
-      }
-      return best;
-    };
-
-    const press = (btn) => {
-      if (btn === current) return;
-      if (current) current.classList.remove('is-pressed');
-      current = btn;
-      if (!btn) {
-        this.padHold.stop('dpad');
-        return;
-      }
-      btn.classList.add('is-pressed');
-      const dir = btn.dataset.dir;
-      this.padHold.start('dpad', () => this.handleMove(dir));
-    };
-
-    const release = (e) => {
-      if (e.pointerId !== activeId) return;
-      activeId = null;
-      press(null);
-    };
-
-    pad.addEventListener('pointerdown', (e) => {
-      if (activeId !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      e.preventDefault();
-      measure();
-      const btn = buttonAt(e.clientX, e.clientY);
-      if (!btn) return;
-      activeId = e.pointerId;
-      try {
-        pad.setPointerCapture(e.pointerId);
-      } catch {
-        // pointer already gone
-      }
-      press(btn);
-    });
-    pad.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== activeId) return;
-      press(buttonAt(e.clientX, e.clientY));
-    });
-    pad.addEventListener('pointerup', release);
-    pad.addEventListener('pointercancel', release);
-    pad.addEventListener('lostpointercapture', release);
-    pad.addEventListener('contextmenu', (e) => e.preventDefault());
-
-    // Keyboard / assistive activation (pointer presses were already handled above).
-    buttons.forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        if (e.detail === 0 && btn.dataset.dir) this.handleMove(btn.dataset.dir);
-      });
-    });
   }
 
   bindInputs() {
@@ -860,7 +773,6 @@ class ShrewTrainApp {
     // Anything held must let go when the window loses focus, or it repeats forever.
     const dropHolds = () => {
       this.keyHold.stop();
-      this.padHold.stop();
       this.undoHold.stop();
     };
     window.addEventListener('blur', dropHolds);

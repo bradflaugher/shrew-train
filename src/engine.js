@@ -1,4 +1,4 @@
-// Shrew Train — Pure game engine, Snakebird gravity/stone physics, exact BFS solver, and procedural level generator.
+// Shrew Train — Pure game engine, cantilever gravity/stone physics, exact BFS solver, and procedural level generator.
 // Zero DOM dependencies so Node tests can import and verify every rule directly.
 
 export const TILE = Object.freeze({
@@ -155,7 +155,7 @@ export function cloneState(state) {
 }
 
 // ---------------------------------------------------------------------------
-// Exact Snakebird Physics: Movement + Stone Pushing + Gravity
+// Exact Caravan Physics: Movement + Stone Pushing + Gravity
 // ---------------------------------------------------------------------------
 
 function cellKey(x, y) {
@@ -306,7 +306,7 @@ export function stepState(level, state, dir) {
     return { valid: false, state, events: null };
   }
 
-  // Own body check (classic Snakebird: cannot move into any current body cell)
+  // Own body check (cannot move into any current body cell)
   if (findIndexAt(state.train, nx, ny) !== -1) {
     return { valid: false, state, events: null };
   }
@@ -688,7 +688,7 @@ export function mirrorLevelHorizontal(level) {
 }
 
 // ---------------------------------------------------------------------------
-// Curated Handcrafted Fallback Bank (all BFS-verified, genuinely fun Snakebird puzzles)
+// Curated Handcrafted Fallback Bank (all BFS-verified, genuinely fun caravan puzzles)
 // ---------------------------------------------------------------------------
 
 const CURATED_BANK = {
@@ -929,7 +929,7 @@ function makeTitle(rng) {
 }
 
 // ---------------------------------------------------------------------------
-// Procedural Snakebird Level Generator (Structured Forest Architecture + BFS Verification)
+// Procedural Forest Level Generator (Structured Forest Architecture + BFS Verification)
 // ---------------------------------------------------------------------------
 
 function randInt(rng, min, max) {
@@ -1122,7 +1122,7 @@ function scoreCandidate(level, solved, cfg) {
     return -100;
   }
 
-  // Count upward moves (climbing is the essence of Snakebird!)
+  // Count upward moves (climbing & cantilevering make trails interesting!)
   let ups = 0;
   let turns = 0;
   for (let i = 0; i < solution.length; i++) {
