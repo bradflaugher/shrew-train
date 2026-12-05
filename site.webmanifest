@@ -1,0 +1,38 @@
+{
+  "id": "/",
+  "name": "Shrew Train",
+  "short_name": "Shrew Train",
+  "description": "A cozy nocturnal forest Snakebird puzzle: guide a caravan of baby shrews across mossy ledges, recruit strays to grow, and reach the glowing hollow burrow.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#071411",
+  "theme_color": "#0b1f1a",
+  "categories": [
+    "games",
+    "puzzle"
+  ],
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
