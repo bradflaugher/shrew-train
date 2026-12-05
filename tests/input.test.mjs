@@ -76,19 +76,20 @@ test('HoldRepeater stops as soon as the callback returns false, and works with r
   assert.ok(ticks >= 2);
 });
 
-test('SwipeTracker fires mid-drag, keeps walking on a long drag, and ignores diagonals', () => {
-  const s = new SwipeTracker({ first: 22, step: 40, bias: 1.3 });
+test('SwipeTracker fires one step per swipe, never overshoots on long drags, and ignores diagonals', () => {
+  const s = new SwipeTracker({ first: 22, bias: 1.3 });
   s.begin(100, 100);
   assert.equal(s.move(110, 101), null);
   assert.equal(s.move(123, 102), 'right');
-  assert.equal(s.move(150, 103), null, 'needs a full step of extra travel');
-  assert.equal(s.move(164, 103), 'right');
-  assert.equal(s.move(165, 150), 'down', 'turning mid-drag changes direction');
-  assert.deepEqual(s.end(165, 150), { tap: false, dir: null });
+  assert.equal(s.move(180, 103), null, 'a long swipe must not emit a second step');
+  assert.equal(s.move(320, 103), null, 'continuing to drag stays capped at one step');
+  assert.equal(s.move(320, 260), null, 'turning mid-drag after stepping does not emit another move');
+  assert.deepEqual(s.end(320, 260), { tap: false, dir: null });
 
   s.begin(0, 0);
   assert.equal(s.move(30, 28), null, 'ambiguous diagonal is not a move');
   assert.equal(s.move(60, 30), 'right');
+  assert.equal(s.move(140, 30), null, 'second drag after diagonal resolution stays capped at one step');
 });
 
 test('SwipeTracker separates taps from quick flicks', () => {

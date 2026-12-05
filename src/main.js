@@ -880,7 +880,7 @@ class ShrewTrainApp {
     }
   }
 
-  /** Canvas gestures: live swipe (drag on to keep walking) and tap-an-adjacent-tile. */
+  /** Canvas gestures: single-step live swipe and tap-an-adjacent-tile. */
   bindCanvasPointer() {
     const canvas = $('game-canvas');
     const swipe = new SwipeTracker();
@@ -900,8 +900,6 @@ class ShrewTrainApp {
       } catch {
         // pointer already gone
       }
-      // One tile of finger travel per extra step keeps drag-walking 1:1 with the board.
-      swipe.step = Math.max(34, Math.min(64, this.renderer.tileSize * 0.9));
       swipe.begin(e.clientX, e.clientY);
       this.renderer.setPointerCell(cellAt(e), true);
       if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
