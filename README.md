@@ -22,7 +22,7 @@ In nature, baby shrews travel in a **caravan**, each holding onto the tail of th
 
 | Action | Keyboard | Touch / Pointer | Gamepad |
 | --- | --- | --- | --- |
-| Move | Arrow keys / `WASD` (hold to repeat) | Swipe (keep dragging to keep walking), or tap a glowing tile beside the leader | D-Pad / Left Stick |
+| Move | Arrow keys / `WASD` (hold to repeat) | Swipe (one tile per swipe), or tap a glowing tile beside the leader | D-Pad / Left Stick |
 | Undo | `Z` / `U` / `Backspace` (hold to rewind) | Undo button (hold to rewind) | `B` / `LB` (hold to rewind) |
 | Reset | `R` | Reset button | `Y` / `RB` |
 | Exact Hint | `H` | Hint button | `X` |

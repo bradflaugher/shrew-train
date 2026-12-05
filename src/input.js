@@ -50,21 +50,17 @@ export class HoldRepeater {
 }
 
 /**
- * Swipe recogniser that fires *during* the drag, not on release: the first step triggers
- * after a short `first` travel, and dragging on keeps walking one step per `step` pixels.
- * A direction only counts when it clearly dominates the other axis (`bias`), so sloppy
- * diagonal flicks never turn into the wrong move.
+ * Swipe recogniser that fires *during* the drag, not on release: triggers a single step
+ * once the finger travels `first` pixels in a clear cardinal direction (`bias`), then
+ * ignores further drag until the finger lifts so a long swipe never overshoots.
  */
 export class SwipeTracker {
-  constructor({ first = 22, step = 44, bias = 1.3 } = {}) {
+  constructor({ first = 22, bias = 1.3 } = {}) {
     this.first = first;
-    this.step = step;
     this.bias = bias;
     this.active = false;
     this.emitted = 0;
     this.travel = 0;
-    this._ax = 0;
-    this._ay = 0;
     this._sx = 0;
     this._sy = 0;
   }
@@ -73,29 +69,26 @@ export class SwipeTracker {
     this.active = true;
     this.emitted = 0;
     this.travel = 0;
-    this._ax = this._sx = x;
-    this._ay = this._sy = y;
+    this._sx = x;
+    this._sy = y;
   }
 
-  /** Feed a pointer position. Returns a direction when a step is crossed, else null. */
+  /** Feed a pointer position. Returns a direction once per gesture when threshold is crossed, else null. */
   move(x, y) {
-    if (!this.active) return null;
-    this.travel = Math.max(this.travel, Math.hypot(x - this._sx, y - this._sy));
-    const dx = x - this._ax;
-    const dy = y - this._ay;
+    if (!this.active || this.emitted > 0) return null;
+    const dx = x - this._sx;
+    const dy = y - this._sy;
+    this.travel = Math.max(this.travel, Math.hypot(dx, dy));
     const adx = Math.abs(dx);
     const ady = Math.abs(dy);
-    const need = this.emitted === 0 ? this.first : this.step;
-    if (Math.max(adx, ady) < need) return null;
+    if (Math.max(adx, ady) < this.first) return null;
 
     let dir = null;
     if (adx >= ady * this.bias) dir = dx > 0 ? 'right' : 'left';
     else if (ady >= adx * this.bias) dir = dy > 0 ? 'down' : 'up';
     if (!dir) return null;
 
-    this.emitted += 1;
-    this._ax = x;
-    this._ay = y;
+    this.emitted = 1;
     return dir;
   }
 
