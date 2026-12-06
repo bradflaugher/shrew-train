@@ -14,7 +14,7 @@ export const THEMES = Object.freeze({
     moss: ['#2e4640', '#47674e', '#698358', '#92a66a', '#c1bc7c'],
     mossBright: '#a9bc79', mushroomCap: '#78c5b4',
     fireflyA: '#f3ce87', fireflyB: '#b1d5ae', abyssMist: '#90b6b0',
-    brambleThorn: '#d98187', exitGlow: '#ffbc69',
+    brambleThorn: '#ff8c9b', exitGlow: '#ffbc69',
   }),
   glade: Object.freeze({
     id: 'glade', name: 'Mushroom Glade',
@@ -27,7 +27,7 @@ export const THEMES = Object.freeze({
     moss: ['#25454a', '#3e6261', '#5e8a83', '#87a798', '#b7c6b1'],
     mossBright: '#9ebcb0', mushroomCap: '#e0a5c1',
     fireflyA: '#f7cca5', fireflyB: '#a7d9d5', abyssMist: '#a6a5d2',
-    brambleThorn: '#e08ca6', exitGlow: '#ffc275',
+    brambleThorn: '#ff93b4', exitGlow: '#ffc275',
   }),
   hollow: Object.freeze({
     id: 'hollow', name: 'Autumn Hollow',
@@ -40,7 +40,7 @@ export const THEMES = Object.freeze({
     moss: ['#534834', '#77613c', '#aa7a4c', '#c59559', '#e2b16e'],
     mossBright: '#d9ac73', mushroomCap: '#e89964',
     fireflyA: '#ffe0a0', fireflyB: '#edab8c', abyssMist: '#b88880',
-    brambleThorn: '#ed9291', exitGlow: '#ffc270',
+    brambleThorn: '#ff9d96', exitGlow: '#ffc270',
   }),
 });
 
@@ -50,11 +50,8 @@ const TAIL_PINK = '#d8a297';
 const TAU = Math.PI * 2;
 const SHREW_POSES = {
   relaxed: { tilt: 0, height: 0, width: 1, depth: 1 },
-  anchor: { tilt: -0.11, height: 0.09, width: 1.05, depth: 0.77 },
-  bridge: { tilt: -0.04, height: -0.04, width: 1.13, depth: 0.88 },
-  boost: { tilt: -0.65, height: -0.06, width: 0.97, depth: 0.98 },
-  climb: { tilt: -0.16, height: 0.14, width: 0.94, depth: 1 },
-  hang: { tilt: -1.36, height: -0.065, width: 1.21, depth: 0.87 },
+  anchor: { tilt: -0.045, height: 0.043, width: 1.04, depth: 0.88 },
+  airborne: { tilt: -0.12, height: -0.024, width: 1, depth: 0.96 },
 };
 // The painted top of a sapling fork or stone sits below the grid cell edge.
 const FOOTING_Y = { ground: 0, nest: 0.25, stone: 0.11 };
@@ -74,73 +71,23 @@ function caravanStructure(level, { train, strays, stones, facing }, falling = fa
     return null;
   };
   const footings = train.map(footingUnder);
-  const hasAirborne = footings.some((surface) => !surface);
-
-  // Walk the chain from both ends to find the nearest footing for each shrew.
-  // A vertical link above that footing is a lift. Below it, the same link is a grip.
-  const distance = [];
-  let steps = Infinity;
-  for (let i = 0; i < train.length; i++) {
-    steps = footings[i] ? 0 : steps + 1;
-    distance.push(steps);
-  }
-  steps = Infinity;
-  for (let i = train.length - 1; i >= 0; i--) {
-    steps = footings[i] ? 0 : steps + 1;
-    distance[i] = Math.min(distance[i], steps);
-  }
-  const byCell = new Map(train.map(({ x, y }, i) => [key(x, y), i]));
-  const lifts = new Set();
-  const perches = new Set();
-  const hangs = new Set();
-  const grips = new Map();
-  for (let i = 0; i < train.length; i++) {
-    const { x, y } = train[i];
-    const above = byCell.get(key(x, y - 1));
-    if (above !== undefined) {
-      const lift = distance[i] < Infinity && distance[i] <= distance[above];
-      if (lift) {
-        lifts.add(i);
-        perches.add(above);
-      } else {
-        hangs.add(i);
-      }
-      grips.set(`${i}:${above}`, { from: i, to: above, kind: 'up' });
-    }
-  }
-  const reaching = new Set([...lifts, ...hangs]);
-  for (let i = 1; i < train.length; i++) {
-    if (train[i].y !== train[i - 1].y) continue;
-    if (footings[i] && footings[i - 1]) {
-      grips.set(`${i}:${i - 1}:tail`, { from: i, to: i - 1, kind: 'tail' });
-    } else {
-      // At a bend, let the partner take the horizontal grip if the follower is lifting.
-      const from = reaching.has(i) && !reaching.has(i - 1) ? i - 1 : i;
-      const to = from === i ? i - 1 : i;
-      grips.set(`${from}:${to}:across`, { from, to, kind: 'across', onePaw: reaching.has(from) });
-      reaching.add(from);
-    }
-  }
-  const poses = train.map((seg, i) => {
+  const hasFooting = footings.some(Boolean);
+  return train.map((seg, i) => {
     const ahead = train[i - 1];
     const behind = train[i + 1];
     const grounded = Boolean(footings[i]);
-    const anchor = grounded && hasAirborne;
-    const lift = lifts.has(i);
-    const perch = perches.has(i);
-    const role = anchor ? 'anchor' : lift ? 'boost' : hangs.has(i) ? 'hang'
-      : perch ? 'climb' : !grounded ? 'bridge' : 'relaxed';
-    const load = (ahead && !footings[i - 1] ? ahead.x - seg.x : 0)
-      + (behind && !footings[i + 1] ? behind.x - seg.x : 0);
+    const airborneAhead = Boolean(ahead && !footings[i - 1]);
+    const airborneBehind = Boolean(behind && !footings[i + 1]);
+    const anchor = grounded && (airborneAhead || airborneBehind);
+    const role = anchor ? 'anchor' : grounded ? 'relaxed' : 'airborne';
+    const load = (airborneAhead ? ahead.x - seg.x : 0) + (airborneBehind ? behind.x - seg.x : 0);
     const face = Math.sign((i === 0 ? DIRS[facing]?.dx : ahead.x - seg.x) || load
       || (behind && seg.x - behind.x) || (facing === 'left' ? -1 : 1));
-    return { role, face, grounded, lift, perch,
-      reach: reaching.has(i),
-      looseTail: !grips.has(`${i + 1}:${i}:tail`),
-      lean: anchor ? -Math.sign(load) * 0.055 : 0,
+    return { role, face, grounded,
+      tautTail: hasFooting && Boolean(behind) && (!grounded || airborneBehind),
+      lean: anchor ? -Math.sign(load) * 0.036 : 0,
       surface: FOOTING_Y[footings[i]] ?? 0 };
   });
-  return { poses, grips };
 }
 
 function lerp(a, b, t) {
@@ -649,7 +596,7 @@ export class Renderer2D {
     this.landBounce = 1.0;
     let puffs = 0;
     for (let i = 0; i < this.state.train.length && puffs < 4; i++) {
-      if (!this.structure.poses[i].grounded) continue;
+      if (!this.structure?.[i]?.grounded) continue;
       const seg = this.state.train[i];
       const px = this.originX + (seg.x + 0.5) * ts;
       const py = this.originY + (seg.y + 1) * ts - 2;
@@ -1271,35 +1218,44 @@ export class Renderer2D {
   _paintBriar(ctx, gx, gy, random) {
     const th = this.theme;
     const joined = (dx, dy) => this.level.grid[gy + dy]?.[gx + dx] === TILE.BRAMBLE;
-    wash(ctx, 0.5, 0.61, 0.61, 0.48, '#211120ad');
+    // Deep silhouette cushion + subtle crimson warning glow separates brambles from background foliage.
+    wash(ctx, 0.5, 0.56, 0.58, 0.5, '#150610dc');
+    wash(ctx, 0.5, 0.53, 0.52, 0.44, '#e6395a46');
     for (let i = 0; i < 8; i++) {
-      const x = 0.02 + i * 0.14;
-      const y = 0.17 + random() * 0.38;
+      const x = 0.04 + i * 0.132;
+      const y = 0.16 + random() * 0.34;
       const side = i % 2 ? 1 : -1;
-      const bottom = joined(0, 1) ? 1.05 : 0.83 + random() * 0.15;
-      const vine = `M${x} ${bottom} C${x - side * .13} .72 ${x + side * .25} .55 ${x + side * .09} ${y}
-        Q${x + side * .02} ${y - .17} ${x - side * .015} ${y - .1}`;
-      line(ctx, '#281c29', 0.083, vine);
-      line(ctx, i % 3 ? '#6f4150' : '#91616b', 0.035, vine);
+      const bottom = joined(0, 1) ? 1.05 : 0.84 + random() * 0.13;
+      const vine = `M${x} ${bottom} C${x - side * .13} .72 ${x + side * .24} .54 ${x + side * .09} ${y}
+        Q${x + side * .02} ${y - .16} ${x - side * .015} ${y - .09}`;
+      line(ctx, '#1b0812', 0.095, vine);
+      line(ctx, i % 3 ? '#9e2e49' : '#c6425e', 0.042, vine);
+      if (i % 2 === 0) line(ctx, '#f79ab088', 0.014, vine);
       for (let j = 0; j < 3; j++) {
-        const ty = y + 0.07 + j * 0.137;
-        const tx = x + side * (0.136 - j * 0.025);
+        const ty = y + 0.06 + j * 0.135;
+        const tx = x + side * (0.132 - j * 0.024);
         const lean = j % 2 ? -side : side;
-        paint(ctx, j === 0 ? th.brambleThorn : '#ad636d',
-          `M${tx - .023} ${ty + .03} Q${tx + lean * .125} ${ty} ${tx + lean * .092} ${ty - .12} Q${tx + lean * .05} ${ty - .022} ${tx - .035} ${ty - .01}Z`);
+        const barb = `M${tx - .028} ${ty + .036} Q${tx + lean * .142} ${ty + .004} ${tx + lean * .11} ${ty - .135} Q${tx + lean * .055} ${ty - .025} ${tx - .04} ${ty - .012}Z`;
+        line(ctx, '#18060f', 0.028, barb);
+        paint(ctx, j === 0 ? th.brambleThorn : '#e25a72', barb);
+        if (j === 0) {
+          dab(ctx, '#ffe3e9', tx + lean * 0.088, ty - 0.105, 0.017, 0.012, lean * 0.6);
+        }
       }
     }
-    const braid = `M${joined(-1, 0) ? -.05 : .04} .76 C.32 .64 .26 .17 .58 .34 S.83 .81 ${joined(1, 0) ? 1.05 : .95} .67`;
-    line(ctx, '#342332', 0.078, braid);
-    line(ctx, '#925b69', 0.024, braid);
+    const braid = `M${joined(-1, 0) ? -.05 : .04} .75 C.32 .62 .26 .16 .58 .33 S.83 .80 ${joined(1, 0) ? 1.05 : .95} .66`;
+    line(ctx, '#1b0812', 0.098, braid);
+    line(ctx, '#c8425f', 0.04, braid);
+    line(ctx, '#ffb0c1', 0.014, braid);
     for (let i = 0; i < 21; i++) {
       const x = 0.1 + random() * 0.81;
-      const y = 0.39 + random() * 0.57;
+      const y = 0.34 + random() * 0.58;
       if (i % 3) {
-        dab(ctx, pick(['#44283a', '#583244', '#734759'], random), x, y, 0.057, 0.023, (random() - 0.5) * 2.3);
+        dab(ctx, pick(['#63243f', '#82304f', '#a64161'], random), x, y, 0.056, 0.024, (random() - 0.5) * 2.3);
       } else {
-        dab(ctx, '#5d2a41', x, y, 0.032, 0.033);
-        dab(ctx, '#b67a86', x - 0.01, y - 0.011, 0.01, 0.008);
+        dab(ctx, '#1f0711', x, y, 0.044, 0.044);
+        dab(ctx, '#df3255', x, y, 0.034, 0.034);
+        dab(ctx, '#ffd1db', x - 0.011, y - 0.012, 0.012, 0.01);
       }
     }
   }
@@ -1565,6 +1521,7 @@ export class Renderer2D {
     const a = this.anim;
     const elapsed = a ? now - a.start : Infinity;
     const touchdown = a ? a.fallDelay + a.fallMs : 0;
+    const hitHazard = dead && elapsed >= (a?.fallDelay ?? 0);
     let from = this.structure;
     let to = this.structure;
     let blend = 1;
@@ -1581,8 +1538,8 @@ export class Renderer2D {
     const segs = [];
     for (let i = 0; i < n; i++) {
       const p = pts[i];
-      const before = from.poses[i] || to.poses[i];
-      const after = to.poses[i];
+      const before = from[i] || to[i];
+      const after = to[i];
       const pose = SHREW_POSES[before.role];
       const next = SHREW_POSES[after.role];
       const anchor = lerp(Number(before.role === 'anchor'), Number(after.role === 'anchor'), blend);
@@ -1590,26 +1547,24 @@ export class Renderer2D {
       const surface = lerp(before.surface, after.surface, blend);
       const face = blend < 0.5 ? before.face : after.face;
       const turn = before.face === after.face ? 1 : 0.12 + 0.88 * Math.abs(1 - 2 * blend);
-      const kick = calm ? 0 : Math.sin(now * 0.009 + i * 1.7);
-      const hang = lerp(Number(before.role === 'hang'), Number(after.role === 'hang'), blend);
+      const sway = calm ? 0 : Math.sin(now * 0.009 + i * 1.7);
       const breath = calm ? 0 : Math.sin(now * 0.004 + i * 0.9) * 0.022;
-      const plantedLift = lerp(Number(before.grounded && before.lift),
-        Number(after.grounded && after.lift), blend);
-      const tilt = lerp(pose.tilt, next.tilt, blend) + hang * kick * 0.055
-        - plantedLift * 0.30 + wiggle * (i % 2 === 0 ? 1 : -1);
+      const tilt = lerp(pose.tilt, next.tilt, blend) + (1 - grounded) * sway * 0.045
+        + wiggle * (i % 2 === 0 ? 1 : -1);
       const stretch = p.falling ? 0.07 : 0;
 
       const center = ox + (p.x + 0.5) * ts;
       let x = center + ts * lerp(before.lean, after.lean, blend);
       const floor = oy + (p.y + 0.996 + surface) * ts;
-      let y = oy + (p.y + 0.655 + surface + lerp(pose.height, next.height, blend) - plantedLift * 0.03) * ts
-        - p.hop * ts * lerp(0.065, 0.022, anchor) + lb * ts * 0.04 + sink * ts * 0.35;
+      let y = oy + (p.y + 0.655 + surface + lerp(pose.height, next.height, blend)) * ts
+        - p.hop * ts * lerp(0.065, 0.012, anchor) + lb * ts * 0.04 + sink * ts * 0.35;
       if (bumpV) {
         const k = i === 0 ? 1 : 0.35;
         x += bumpV.dx * bumpAmt * k;
         y += bumpV.dy * bumpAmt * k;
       }
       let scale = i === 0 ? 1 : Math.max(0.82, 0.94 - i * 0.025);
+      y += (1 - scale) * ts * 0.24;
       if (i === n - 1 && this.recruitPulse > 0 && !calm) {
         scale *= easeOutBack(clamp01((1 - this.recruitPulse) * 2.2));
       }
@@ -1622,12 +1577,11 @@ export class Renderer2D {
       segs.push({ x, y, center, floor, face, turn, tilt, scale, anchor,
         stretchX: lerp(pose.width, next.width, blend) * (1 + lb * 0.1 - stretch * 0.6),
         stretchY: lerp(pose.depth, next.depth, blend) * (1 - lb * 0.14 + breath + stretch),
-        reach: lerp(Number(before.reach), Number(after.reach), blend),
-        perch: lerp(Number(before.perch), Number(after.perch), blend),
-        looseTail: lerp(Number(before.looseTail), Number(after.looseTail), blend),
-        hang, kick: hang * kick,
-        effort: (blend < 0.5 ? before.role : after.role) !== 'relaxed',
-        contact: !dead && !(won && this.winStart > 0) ? grounded * (1 - p.hop * 0.55) : 0,
+        tautTail: lerp(Number(before.tautTail), Number(after.tautTail), blend),
+        airborne: 1 - grounded, sway,
+        role: (blend < 0.5 ? before : after).role,
+        contact: !hitHazard && !(won && this.winStart > 0)
+          ? grounded * (1 - p.hop * lerp(0.55, 0.12, anchor)) : 0,
         falling: p.falling });
     }
 
@@ -1641,18 +1595,7 @@ export class Renderer2D {
       if (seg.contact > 0.01) this._drawFooting(ctx, seg, alpha);
     }
 
-    // The far forearm passes behind the bodies. The near paw curls over the fur.
-    const drawLinks = (near) => {
-      if (from !== to) {
-        for (const [key, link] of from.grips) {
-          if (!to.grips.has(key)) this._drawCaravanLink(ctx, segs, link, 1 - blend, near, now, alpha);
-        }
-      }
-      for (const [key, link] of to.grips) {
-        this._drawCaravanLink(ctx, segs, link, from.grips.has(key) ? 1 : blend, near, now, alpha);
-      }
-    };
-    drawLinks(false);
+    for (let i = 1; i < n; i++) this._drawTailLink(ctx, segs[i - 1], segs[i]);
 
     for (let i = n - 1; i >= 0; i--) {
       const seg = segs[i];
@@ -1665,40 +1608,32 @@ export class Renderer2D {
       ctx.rotate(seg.tilt);
       ctx.scale(size * seg.stretchX, size * seg.stretchY);
 
-      if (seg.looseTail > 0.01) {
-        const wag = calm ? 0 : Math.sin(now * 0.008 + i) * 0.059;
-        ctx.globalAlpha = alpha * seg.looseTail;
-        ctx.strokeStyle = TAIL_PINK;
-        ctx.lineWidth = 0.037;
+      if (i === n - 1) {
+        const flick = seg.sway * lerp(0.034, 0.085, seg.airborne);
         ctx.beginPath();
         ctx.moveTo(-0.27, 0.073);
-        ctx.bezierCurveTo(-0.42, 0.14, -0.51, 0.23 + wag, -0.57, 0.15 + wag);
-        ctx.stroke();
-        ctx.globalAlpha = alpha;
+        ctx.bezierCurveTo(-0.44, 0.17, -0.62, 0.22 + flick, -0.59, 0.15 + flick - seg.airborne * 0.12);
+        this._strokeTail(ctx, 0.038);
       }
 
       // Airborne feet tuck under the body. On a footing they are drawn in world space.
       ctx.globalAlpha = alpha * (1 - seg.contact);
-      this._drawPaw(ctx, -0.23, 0.267 + seg.kick * 0.05, 0.096, 0.058, -0.26);
-      if (seg.hang > 0.01) {
-        ctx.globalAlpha *= seg.hang;
-        this._drawPaw(ctx, -0.315, 0.08 - seg.kick * 0.05, 0.078, 0.043, -0.46);
-      }
-      if (seg.reach < 0.99) {
-        ctx.globalAlpha = alpha * (1 - seg.contact) * (1 - seg.reach);
-        this._drawPaw(ctx, 0.22, 0.257 + seg.perch * 0.034, 0.082, 0.051, -0.18);
+      if (seg.contact < 0.99) {
+        const paddle = seg.airborne * seg.sway * 0.022;
+        this._drawPaw(ctx, -0.19, 0.274 + paddle, 0.088, 0.053, -0.19);
+        this._drawPaw(ctx, 0.18, 0.264 - paddle, 0.084, 0.05, 0.12);
       }
       ctx.globalAlpha = alpha;
 
       let mood = 'calm';
-      if (dead) mood = 'dizzy';
+      if (seg.falling) mood = 'surprised';
+      else if (hitHazard) mood = 'dizzy';
       else if (won || this.recruitPulse > 0.3) mood = 'happy';
-      else if (seg.falling) mood = 'wide';
-      else if (seg.effort) mood = 'focused';
+      else if (seg.role === 'anchor') mood = 'determined';
+      else if (seg.role === 'airborne') mood = 'worried';
       this._drawShrew(ctx, 1, i, now, isHead, mood, true, seg.anchor);
       ctx.restore();
     }
-    drawLinks(true);
 
     // Bramble sting / mist chill: a brief tinted flash over the leader
     if (dead && this.oopsFlash > 0 && segs.length > 0) {
@@ -1739,16 +1674,11 @@ export class Renderer2D {
     ctx.restore();
 
     ctx.save();
-    ctx.translate(center, floor);
+    ctx.translate(seg.x, floor);
     ctx.scale(size * face, size);
     ctx.globalAlpha = alpha * seg.contact;
-    this._drawPaw(ctx, -0.205 - seg.anchor * 0.078, -0.042, 0.10, 0.053, -0.16);
-    if (seg.anchor > 0.01) {
-      ctx.globalAlpha *= seg.anchor;
-      this._drawPaw(ctx, -0.068, -0.062, 0.082, 0.048, 0.13);
-    }
-    ctx.globalAlpha = alpha * seg.contact * (1 - seg.reach);
-    this._drawPaw(ctx, 0.214 + seg.anchor * 0.062, -0.046, 0.10, 0.056, 0.10);
+    this._drawPaw(ctx, -0.19 - seg.anchor * 0.025, -0.044, 0.088, 0.053, -0.16);
+    this._drawPaw(ctx, 0.19 + seg.anchor * 0.025, -0.044, 0.088, 0.053, 0.10);
     ctx.restore();
   }
 
@@ -1758,60 +1688,43 @@ export class Renderer2D {
     dab(ctx, '#f8ccaa', x + rx * 0.43, y - ry * 0.19, rx * 0.24, ry * 0.24, angle);
   }
 
-  _drawCaravanLink(ctx, segs, link, weight, near, now, alpha) {
-    const from = segs[link.from];
-    const to = segs[link.to];
-    if (weight < 0.01 || (!near && link.onePaw) || !from || !to || Math.min(from.scale, to.scale) < 0.05) return;
+  _drawTailLink(ctx, owner, follower) {
+    if (Math.min(owner.scale, follower.scale) < 0.05) return;
     const ts = this.tileSize;
-    if (link.kind === 'tail') {
-      if (near) return;
-      const x = to.x - to.face * ts * 0.27 * to.scale;
-      const y = to.y + ts * 0.08 * to.scale;
-      const mx = from.x + from.face * ts * 0.497 * from.scale;
-      const my = from.y + ts * 0.058 * from.scale;
-      const sway = this.reducedMotion ? 0.03 : Math.sin(now * 0.006 + link.from * 1.3) * 0.045 + 0.02;
-      ctx.globalAlpha = alpha * weight;
-      ctx.strokeStyle = '#452933';
-      ctx.lineWidth = Math.max(2.3, ts * 0.065) * to.scale;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.quadraticCurveTo((x + mx) / 2, (y + my) / 2 + ts * sway, mx, my);
-      ctx.stroke();
-      ctx.strokeStyle = TAIL_PINK;
-      ctx.lineWidth = Math.max(1.6, ts * 0.042) * to.scale;
-      ctx.stroke();
-      ctx.globalAlpha = alpha;
-      return;
-    }
-
-    const up = link.kind === 'up';
-    const side = near ? 1 : -1;
-    const direction = Math.sign(to.center - from.center) || from.face;
-    const size = ts * from.scale;
-    const targetSize = ts * to.scale;
-    const x = from.x + (up ? side * 0.147 : direction * 0.248) * size;
-    const y = from.y + (up ? -0.218 : side * 0.064 + 0.075) * size;
-    const px = to.x + (up ? side * 0.179 : direction * (-0.299 + side * 0.055)) * targetSize;
-    const py = to.y + (up ? 0.205 + to.perch * 0.074 : -0.101 - side * 0.067) * targetSize;
-    const elbowX = (x + px) / 2 + (up ? side * (0.17 - from.hang * 0.08) * size : 0);
-    const elbowY = (y + py) / 2 + (up ? 0 : side * 0.087 * size);
-    ctx.globalAlpha = alpha * weight;
+    const [x, y] = this._shrewPoint(owner, -0.27, 0.073);
+    const [tipX, tipY] = this._shrewPoint(follower, 0.50, 0.058);
+    const dx = tipX - x;
+    const dy = tipY - y;
+    const slack = 1 - owner.tautTail;
+    const sag = ts * (0.102 + owner.sway * 0.025) * slack;
+    const flick = owner.airborne * (0.15 + owner.sway * 0.08) * ts
+      / Math.max(ts * 0.18, Math.hypot(dx, dy));
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(elbowX, elbowY, px, py);
-    ctx.strokeStyle = '#593b3d';
-    ctx.lineWidth = size * (near ? 0.163 : 0.131);
+    // The first span straightens under load. The curl is confined to the tip.
+    ctx.quadraticCurveTo(x + dx * 0.36, y + dy * 0.36 + sag, x + dx * 0.72, y + dy * 0.72 + sag * 0.6);
+    ctx.bezierCurveTo(x + dx * 0.81, y + dy * 0.81 + sag * 0.5,
+      x + dx * 0.96 + dy * flick, y + dy * 0.96 - dx * flick, tipX, tipY);
+    this._strokeTail(ctx, ts * owner.scale * lerp(0.031, 0.043, slack));
+  }
+
+  _shrewPoint(seg, x, y) {
+    const size = this.tileSize * seg.scale;
+    const cos = Math.cos(seg.tilt);
+    const sin = Math.sin(seg.tilt);
+    const localX = x * size * seg.stretchX;
+    const localY = y * size * seg.stretchY;
+    return [seg.x + (localX * cos - localY * sin) * seg.face * seg.turn,
+      seg.y + localX * sin + localY * cos];
+  }
+
+  _strokeTail(ctx, width) {
+    ctx.strokeStyle = '#58333e';
+    ctx.lineWidth = width * 1.5;
     ctx.stroke();
-    ctx.strokeStyle = near ? '#bb8870' : '#966759';
-    ctx.lineWidth *= 0.73;
+    ctx.strokeStyle = TAIL_PINK;
+    ctx.lineWidth = width;
     ctx.stroke();
-    if (near) {
-      ctx.strokeStyle = '#e4ad8977';
-      ctx.lineWidth *= 0.39;
-      ctx.stroke();
-    }
-    this._drawPaw(ctx, px, py, size * 0.084, size * 0.063, up ? -0.43 * side : -0.49 * direction);
-    ctx.globalAlpha = alpha;
   }
 
   /** One shrew in local space, with a cached painted body and a live expression. */
@@ -1826,13 +1739,17 @@ export class Renderer2D {
     const eyeR = isHead ? 0.075 : 0.071;
     const period = 3300 + index * 410;
     const phase = ((now + index * 941) % period) / period;
-    const focused = mood === 'focused';
-    const blink = !this.reducedMotion && phase > 0.95 && (mood === 'calm' || focused);
-    if (brace > 0.01) {
+    const determined = mood === 'determined';
+    const worried = mood === 'worried';
+    const surprised = mood === 'surprised';
+    const wide = worried || surprised;
+    const blink = !this.reducedMotion && phase > 0.95 && mood === 'calm';
+    if (determined && brace > 0.01) {
       ctx.save();
       ctx.globalAlpha *= brace;
-      dab(ctx, '#efa3918c', 0.301, 0.093, 0.105, 0.066, -0.18);
-      dab(ctx, '#ffd4ad78', 0.321, 0.089, 0.041, 0.022, -0.24);
+      dab(ctx, '#ce76718c', 0.281, 0.102, 0.104, 0.072, -0.18);
+      dab(ctx, '#f7aea58f', 0.286, 0.094, 0.089, 0.057, -0.18);
+      dab(ctx, '#ffd4ad78', 0.312, 0.083, 0.038, 0.02, -0.24);
       ctx.restore();
     }
     if (mood === 'dizzy') {
@@ -1843,21 +1760,29 @@ export class Renderer2D {
       line(ctx, ink, 0.027, 'M.150 -.068 Q.206 -.002 .275 -.073');
       if (mood === 'sleeping') line(ctx, '#533132', 0.013, 'M.259 -.058 L.286 -.058');
     } else {
-      const wide = mood === 'wide' ? 1.17 : 1;
-      dab(ctx, '#e8b6909c', eyeX, eyeY, eyeR * 1.18, eyeR * 1.23 * wide, 0.27);
-      dab(ctx, ink, eyeX + 0.009, eyeY, eyeR, eyeR * 1.11 * wide, 0.26);
+      const openness = wide ? 1.25 : determined ? 0.81 : 1;
+      if (wide) {
+        dab(ctx, '#fbe8c4', 0.338, -0.087, 0.039, 0.043, 0.32);
+        dab(ctx, ink, 0.346, -0.084, 0.026, 0.032, 0.32);
+        dab(ctx, '#fff6df', 0.352, -0.098, 0.011, 0.012);
+      }
+      dab(ctx, wide ? '#fbe8c4' : '#e8b6909c', eyeX, eyeY, eyeR * 1.19, eyeR * 1.23 * openness, 0.27);
+      dab(ctx, ink, eyeX + 0.009, eyeY, eyeR * (wide ? 0.93 : 1), eyeR * 1.11 * openness, 0.26);
       dab(ctx, '#8b5347', eyeX + 0.015, eyeY + 0.031, eyeR * 0.59, eyeR * 0.44, -0.2);
-      dab(ctx, '#fff1d5', eyeX + (focused ? 0.041 : 0.028), eyeY - 0.025, 0.026, 0.029, 0.2);
+      dab(ctx, '#fff6df', eyeX + (determined ? 0.041 : 0.028), eyeY - 0.025, 0.026, 0.029, 0.2);
       dab(ctx, '#efd9be', eyeX - 0.019, eyeY + 0.023, 0.010, 0.011);
     }
-    if (focused) {
-      ctx.beginPath();
-      ctx.moveTo(0.139, -0.171 - brace * 0.013);
-      ctx.quadraticCurveTo(0.196, -0.19, 0.282, -0.13);
-      ctx.strokeStyle = '#583735';
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 0.022 + brace * 0.008;
-      ctx.stroke();
+    if (determined) {
+      line(ctx, '#583735', 0.029, 'M.135 -.177 Q.192 -.169 .278 -.124 M.393 .137 Q.414 .124 .44 .128');
+    } else if (wide) {
+      line(ctx, '#583735', 0.021, 'M.132 -.171 Q.189 -.247 .262 -.198 M.308 -.163 Q.328 -.184 .348 -.158');
+      if (worried) {
+        const dropY = -0.067 + (this.reducedMotion ? 0 : Math.sin(now * 0.012 + index) * 0.011);
+        dab(ctx, '#c5e5e9', 0.076, dropY, 0.022, 0.036, -0.39);
+        dab(ctx, '#eff7ed', 0.076, dropY - 0.01, 0.009, 0.014, -0.39);
+      } else {
+        dab(ctx, ink, 0.416, 0.123, 0.028, 0.034, 0.42);
+      }
     }
     if (!this.reducedMotion && mood === 'calm' && phase > 0.38 && phase < 0.49) {
       const sniff = Math.sin((phase - 0.38) / 0.11 * TAU) ** 2;
