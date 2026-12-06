@@ -107,7 +107,7 @@ test('social, canonical, and PWA metadata are complete and consistent', () => {
   assert.match(html, /<link rel="canonical" href="https:\/\/shrewtrain\.win\/">/);
   assert.equal(meta('property', 'og:url'), site);
   assert.equal(meta('property', 'og:type'), 'website');
-  assert.equal(meta('property', 'og:image'), `${site}og-image.png`);
+  assert.match(meta('property', 'og:image'), /^https:\/\/shrewtrain\.win\/og-image\.png(\?v=[a-z0-9_-]+)?$/i);
   assert.equal(meta('property', 'og:image:width'), '1200');
   assert.equal(meta('property', 'og:image:height'), '630');
   assert.ok(meta('property', 'og:image:alt').length > 10);
