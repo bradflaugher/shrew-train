@@ -1,6 +1,6 @@
 // Shrew Train · Cached Canvas 2D paintings and animated grid actors.
 
-import { TILE, DIRS, DIR_LIST, stepState } from './engine.js';
+import { TILE, DIRS, DIR_LIST, computeSupport, stepState } from './engine.js';
 
 export const THEMES = Object.freeze({
   moonlit: Object.freeze({
@@ -48,6 +48,100 @@ export const THEME_ORDER = Object.freeze(['moonlit', 'glade', 'hollow']);
 
 const TAIL_PINK = '#d8a297';
 const TAU = Math.PI * 2;
+const SHREW_POSES = {
+  relaxed: { tilt: 0, height: 0, width: 1, depth: 1 },
+  anchor: { tilt: -0.11, height: 0.09, width: 1.05, depth: 0.77 },
+  bridge: { tilt: -0.04, height: -0.04, width: 1.13, depth: 0.88 },
+  boost: { tilt: -0.65, height: -0.06, width: 0.97, depth: 0.98 },
+  climb: { tilt: -0.16, height: 0.14, width: 0.94, depth: 1 },
+  hang: { tilt: -1.36, height: -0.065, width: 1.21, depth: 0.87 },
+};
+// The painted top of a sapling fork or stone sits below the grid cell edge.
+const FOOTING_Y = { ground: 0, nest: 0.25, stone: 0.11 };
+
+function caravanStructure(level, { train, strays, stones, facing }, falling = false) {
+  const key = (x, y) => y * level.width + x;
+  const nests = new Set(strays.map(({ x, y }) => key(x, y)));
+  const { groundedStones } = computeSupport(level, train, strays, stones);
+  const groundedRocks = new Set();
+  for (const i of groundedStones) groundedRocks.add(key(stones[i].x, stones[i].y));
+  const footingUnder = (seg) => {
+    const y = seg.y + 1;
+    if (falling || y < 0 || y >= level.height) return null;
+    if (level.grid[y][seg.x] === TILE.GROUND) return 'ground';
+    if (nests.has(key(seg.x, y))) return 'nest';
+    if (groundedRocks.has(key(seg.x, y))) return 'stone';
+    return null;
+  };
+  const footings = train.map(footingUnder);
+  const hasAirborne = footings.some((surface) => !surface);
+
+  // Walk the chain from both ends to find the nearest footing for each shrew.
+  // A vertical link above that footing is a lift. Below it, the same link is a grip.
+  const distance = [];
+  let steps = Infinity;
+  for (let i = 0; i < train.length; i++) {
+    steps = footings[i] ? 0 : steps + 1;
+    distance.push(steps);
+  }
+  steps = Infinity;
+  for (let i = train.length - 1; i >= 0; i--) {
+    steps = footings[i] ? 0 : steps + 1;
+    distance[i] = Math.min(distance[i], steps);
+  }
+  const byCell = new Map(train.map(({ x, y }, i) => [key(x, y), i]));
+  const lifts = new Set();
+  const perches = new Set();
+  const hangs = new Set();
+  const grips = new Map();
+  for (let i = 0; i < train.length; i++) {
+    const { x, y } = train[i];
+    const above = byCell.get(key(x, y - 1));
+    if (above !== undefined) {
+      const lift = distance[i] < Infinity && distance[i] <= distance[above];
+      if (lift) {
+        lifts.add(i);
+        perches.add(above);
+      } else {
+        hangs.add(i);
+      }
+      grips.set(`${i}:${above}`, { from: i, to: above, kind: 'up' });
+    }
+  }
+  const reaching = new Set([...lifts, ...hangs]);
+  for (let i = 1; i < train.length; i++) {
+    if (train[i].y !== train[i - 1].y) continue;
+    if (footings[i] && footings[i - 1]) {
+      grips.set(`${i}:${i - 1}:tail`, { from: i, to: i - 1, kind: 'tail' });
+    } else {
+      // At a bend, let the partner take the horizontal grip if the follower is lifting.
+      const from = reaching.has(i) && !reaching.has(i - 1) ? i - 1 : i;
+      const to = from === i ? i - 1 : i;
+      grips.set(`${from}:${to}:across`, { from, to, kind: 'across', onePaw: reaching.has(from) });
+      reaching.add(from);
+    }
+  }
+  const poses = train.map((seg, i) => {
+    const ahead = train[i - 1];
+    const behind = train[i + 1];
+    const grounded = Boolean(footings[i]);
+    const anchor = grounded && hasAirborne;
+    const lift = lifts.has(i);
+    const perch = perches.has(i);
+    const role = anchor ? 'anchor' : lift ? 'boost' : hangs.has(i) ? 'hang'
+      : perch ? 'climb' : !grounded ? 'bridge' : 'relaxed';
+    const load = (ahead && !footings[i - 1] ? ahead.x - seg.x : 0)
+      + (behind && !footings[i + 1] ? behind.x - seg.x : 0);
+    const face = Math.sign((i === 0 ? DIRS[facing]?.dx : ahead.x - seg.x) || load
+      || (behind && seg.x - behind.x) || (facing === 'left' ? -1 : 1));
+    return { role, face, grounded, lift, perch,
+      reach: reaching.has(i),
+      looseTail: !grips.has(`${i + 1}:${i}:tail`),
+      lean: anchor ? -Math.sign(load) * 0.055 : 0,
+      surface: FOOTING_Y[footings[i]] ?? 0 };
+  });
+  return { poses, grips };
+}
 
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -217,7 +311,7 @@ export class Renderer2D {
 
     // Derived per-position facts (recomputed whenever the state changes)
     this.validDirs = [];
-    this.dangling = [];
+    this.structure = null;
 
     // Tap-adjacent indicator state
     this.tapHints = false;
@@ -384,6 +478,8 @@ export class Renderer2D {
       total,
       rewind,
       horizontal: nextState.facing === 'left' || nextState.facing === 'right',
+      previousStructure: prevState ? caravanStructure(this.level, prevState) : null,
+      fallingStructure: fallSteps > 0 ? caravanStructure(this.level, nextState, true) : null,
     };
     this._refreshDerived();
 
@@ -411,11 +507,10 @@ export class Renderer2D {
     this.pending.push({ at: performance.now() + delayMs, fn });
   }
 
-  /** Recompute which moves are legal and which shrews are dangling over thin air. */
+  /** Recompute legal moves and the caravan's settled support poses. */
   _refreshDerived() {
     const { level, state } = this;
     this.validDirs = [];
-    this.dangling = [];
     if (!level || !state) return;
 
     if (state.status === 'playing') {
@@ -424,16 +519,7 @@ export class Renderer2D {
       }
     }
 
-    const solid = new Set();
-    const key = (x, y) => y * 64 + x;
-    for (const p of state.strays) solid.add(key(p.x, p.y));
-    for (const p of state.stones) solid.add(key(p.x, p.y));
-    for (const p of state.train) solid.add(key(p.x, p.y));
-    for (const seg of state.train) {
-      const by = seg.y + 1;
-      const held = this._isGround(seg.x, by) || solid.has(key(seg.x, by));
-      this.dangling.push(!held);
-    }
+    this.structure = caravanStructure(level, state);
   }
 
   setHint(dir) {
@@ -563,7 +649,7 @@ export class Renderer2D {
     this.landBounce = 1.0;
     let puffs = 0;
     for (let i = 0; i < this.state.train.length && puffs < 4; i++) {
-      if (this.dangling[i]) continue;
+      if (!this.structure.poses[i].grounded) continue;
       const seg = this.state.train[i];
       const px = this.originX + (seg.x + 0.5) * ts;
       const py = this.originY + (seg.y + 1) * ts - 2;
@@ -1475,137 +1561,144 @@ export class Renderer2D {
     const sink = this.sinkT;
     const exit = level.exit ? this._cellCenter(level.exit.x, level.exit.y) : null;
 
-    // Resolve every shrew's screen position, heading and size first, so the tails can join them.
+    // The landing pose can settle after touchdown without changing the move clock.
+    const a = this.anim;
+    const elapsed = a ? now - a.start : Infinity;
+    const touchdown = a ? a.fallDelay + a.fallMs : 0;
+    let from = this.structure;
+    let to = this.structure;
+    let blend = 1;
+    if (a?.fallingStructure && elapsed >= a.fallDelay) {
+      from = a.fallingStructure;
+      blend = easeOutCubic(clamp01((elapsed - touchdown) / 85));
+    } else if (a?.previousStructure && elapsed < a.stepMs) {
+      from = a.previousStructure;
+      to = a.fallingStructure || to;
+      blend = easeOutCubic(clamp01(elapsed / (a.fallingStructure ? a.fallDelay : a.stepMs)));
+    }
+    if (blend === 1) from = to;
+
     const segs = [];
-    let prevAng = 0;
     for (let i = 0; i < n; i++) {
       const p = pts[i];
-      let ang;
-      if (i === 0) {
-        const v = DIRS[state.facing] || DIRS.right;
-        ang = Math.atan2(v.dy, v.dx);
-      } else {
-        const dx = pts[i - 1].x - p.x;
-        const dy = pts[i - 1].y - p.y;
-        ang = Math.abs(dx) + Math.abs(dy) < 0.001 ? prevAng : Math.atan2(dy, dx);
-      }
-      prevAng = ang;
+      const before = from.poses[i] || to.poses[i];
+      const after = to.poses[i];
+      const pose = SHREW_POSES[before.role];
+      const next = SHREW_POSES[after.role];
+      const anchor = lerp(Number(before.role === 'anchor'), Number(after.role === 'anchor'), blend);
+      const grounded = lerp(Number(before.grounded), Number(after.grounded), blend);
+      const surface = lerp(before.surface, after.surface, blend);
+      const face = blend < 0.5 ? before.face : after.face;
+      const turn = before.face === after.face ? 1 : 0.12 + 0.88 * Math.abs(1 - 2 * blend);
+      const kick = calm ? 0 : Math.sin(now * 0.009 + i * 1.7);
+      const hang = lerp(Number(before.role === 'hang'), Number(after.role === 'hang'), blend);
+      const breath = calm ? 0 : Math.sin(now * 0.004 + i * 0.9) * 0.022;
+      const plantedLift = lerp(Number(before.grounded && before.lift),
+        Number(after.grounded && after.lift), blend);
+      const tilt = lerp(pose.tilt, next.tilt, blend) + hang * kick * 0.055
+        - plantedLift * 0.30 + wiggle * (i % 2 === 0 ? 1 : -1);
+      const stretch = p.falling ? 0.07 : 0;
 
-      let x = ox + (p.x + 0.5) * ts;
-      let y = oy + (p.y + 0.655) * ts - p.hop * ts * 0.065 + lb * ts * 0.04 + sink * ts * 0.35;
+      const center = ox + (p.x + 0.5) * ts;
+      let x = center + ts * lerp(before.lean, after.lean, blend);
+      const floor = oy + (p.y + 0.996 + surface) * ts;
+      let y = oy + (p.y + 0.655 + surface + lerp(pose.height, next.height, blend) - plantedLift * 0.03) * ts
+        - p.hop * ts * lerp(0.065, 0.022, anchor) + lb * ts * 0.04 + sink * ts * 0.35;
       if (bumpV) {
         const k = i === 0 ? 1 : 0.35;
         x += bumpV.dx * bumpAmt * k;
         y += bumpV.dy * bumpAmt * k;
       }
-      let scale = i === 0 ? 1.0 : Math.max(0.82, 0.94 - i * 0.025);
-      // The newest recruit pops into place at the back of the line
+      let scale = i === 0 ? 1 : Math.max(0.82, 0.94 - i * 0.025);
       if (i === n - 1 && this.recruitPulse > 0 && !calm) {
         scale *= easeOutBack(clamp01((1 - this.recruitPulse) * 2.2));
       }
-      // Home at last: one by one they hop into the burrow
       if (won && this.winStart > 0 && exit) {
         const wt = easeInQuad(clamp01((now - this.winStart - i * 70) / 240));
         x = lerp(x, exit.x, wt);
         y = lerp(y, exit.y, wt);
         scale *= 1 - wt;
       }
-      segs.push({ x, y, ang, scale, falling: p.falling });
+      segs.push({ x, y, center, floor, face, turn, tilt, scale, anchor,
+        stretchX: lerp(pose.width, next.width, blend) * (1 + lb * 0.1 - stretch * 0.6),
+        stretchY: lerp(pose.depth, next.depth, blend) * (1 - lb * 0.14 + breath + stretch),
+        reach: lerp(Number(before.reach), Number(after.reach), blend),
+        perch: lerp(Number(before.perch), Number(after.perch), blend),
+        looseTail: lerp(Number(before.looseTail), Number(after.looseTail), blend),
+        hang, kick: hang * kick,
+        effort: (blend < 0.5 ? before.role : after.role) !== 'relaxed',
+        contact: !dead && !(won && this.winStart > 0) ? grounded * (1 - p.hop * 0.55) : 0,
+        falling: p.falling });
     }
 
     ctx.save();
     if (sink > 0) ctx.globalAlpha = 1 - sink * 0.5;
-
-    // 1. Tail-holding links: each shrew grips the tail of the one ahead in its mouth.
+    const alpha = ctx.globalAlpha;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    for (let i = 0; i < n - 1; i++) {
-      const a = segs[i];
-      const b = segs[i + 1];
-      if (a.scale < 0.05 || b.scale < 0.05) continue;
-      const rx = a.x - Math.cos(a.ang) * ts * 0.27 * a.scale;
-      const ry = a.y - Math.sin(a.ang) * ts * 0.27 * a.scale;
-      const mx = b.x + Math.cos(b.ang) * ts * 0.497 * b.scale;
-      const my = b.y + Math.sin(b.ang) * ts * 0.497 * b.scale + ts * 0.044;
-      const len = Math.hypot(mx - rx, my - ry) || 1;
-      const nx = -(my - ry) / len;
-      const ny = (mx - rx) / len;
-      const sway = calm ? ts * 0.03 : Math.sin(now * 0.006 + i * 1.3) * ts * 0.045 + ts * 0.02;
-      const qx = (rx + mx) / 2 + nx * sway;
-      const qy = (ry + my) / 2 + ny * sway;
 
-      ctx.strokeStyle = 'rgba(40, 20, 24, 0.4)';
-      ctx.lineWidth = Math.max(2.3, ts * 0.065) * a.scale;
-      ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.quadraticCurveTo(qx, qy, mx, my);
-      ctx.stroke();
-      ctx.strokeStyle = TAIL_PINK;
-      ctx.lineWidth = Math.max(1.6, ts * 0.042) * a.scale;
-      ctx.stroke();
+    for (const seg of segs) {
+      if (seg.contact > 0.01) this._drawFooting(ctx, seg, alpha);
     }
 
-    // 2. Draw each shrew from tail to head so the lead shrew layers cleanly on top
+    // The far forearm passes behind the bodies. The near paw curls over the fur.
+    const drawLinks = (near) => {
+      if (from !== to) {
+        for (const [key, link] of from.grips) {
+          if (!to.grips.has(key)) this._drawCaravanLink(ctx, segs, link, 1 - blend, near, now, alpha);
+        }
+      }
+      for (const [key, link] of to.grips) {
+        this._drawCaravanLink(ctx, segs, link, from.grips.has(key) ? 1 : blend, near, now, alpha);
+      }
+    };
+    drawLinks(false);
+
     for (let i = n - 1; i >= 0; i--) {
       const seg = segs[i];
       if (seg.scale < 0.03) continue;
       const isHead = i === 0;
-      const dangling = !dead && !won && Boolean(this.dangling[i]);
-
+      const size = ts * seg.scale;
       ctx.save();
       ctx.translate(seg.x, seg.y);
+      ctx.scale(seg.face * seg.turn, 1);
+      ctx.rotate(seg.tilt);
+      ctx.scale(size * seg.stretchX, size * seg.stretchY);
 
-      // Soft contact shadow under shrews that actually have something beneath them
-      if (!dangling && !dead && !seg.falling && !(won && this.winStart > 0)) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
-        ctx.beginPath();
-        ctx.ellipse(0, ts * 0.33, ts * 0.3 * seg.scale, ts * 0.065, 0, 0, TAU);
-        ctx.fill();
-      }
-
-      // Free tail on the very last shrew, wagging
-      if (i === n - 1) {
-        const tailAng = seg.ang + Math.PI;
-        const wag = calm ? 0.15 : Math.sin(now * 0.008) * (dangling ? 0.5 : 0.25);
+      if (seg.looseTail > 0.01) {
+        const wag = calm ? 0 : Math.sin(now * 0.008 + i) * 0.059;
+        ctx.globalAlpha = alpha * seg.looseTail;
         ctx.strokeStyle = TAIL_PINK;
-        ctx.lineWidth = Math.max(1.6, ts * 0.046) * seg.scale;
-        ctx.lineCap = 'round';
+        ctx.lineWidth = 0.037;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(tailAng) * ts * 0.22 * seg.scale, Math.sin(tailAng) * ts * 0.22 * seg.scale);
-        ctx.quadraticCurveTo(
-          Math.cos(tailAng + wag) * ts * 0.38 * seg.scale,
-          Math.sin(tailAng + wag) * ts * 0.38 * seg.scale,
-          Math.cos(tailAng + wag * 1.6) * ts * 0.5 * seg.scale,
-          Math.sin(tailAng + wag * 1.6) * ts * 0.5 * seg.scale
-        );
+        ctx.moveTo(-0.27, 0.073);
+        ctx.bezierCurveTo(-0.42, 0.14, -0.51, 0.23 + wag, -0.57, 0.15 + wag);
         ctx.stroke();
+        ctx.globalAlpha = alpha;
       }
 
-      // Dangling over thin air: a nervous wobble (the leader most of all)
-      const wobble = dangling && !calm
-        ? Math.sin(now * 0.013 + i * 1.9) * (isHead ? 0.13 : 0.09)
-        : 0;
-      ctx.rotate(seg.ang + wobble + wiggle * (i % 2 === 0 ? 1 : -1));
-
-      // Breathing, landing squash, and a little stretch while falling
-      const breath = calm ? 0 : Math.sin(now * 0.004 + i * 0.9) * 0.022;
-      const stretch = seg.falling ? 0.07 : 0;
-      ctx.scale(
-        seg.scale * (1 + lb * 0.1 - stretch * 0.6),
-        seg.scale * (1 - lb * 0.14 + breath + stretch)
-      );
-
-      // Flip vertically when facing left so ears stay upright!
-      if (Math.abs(seg.ang) > Math.PI * 0.55) ctx.scale(1, -1);
+      // Airborne feet tuck under the body. On a footing they are drawn in world space.
+      ctx.globalAlpha = alpha * (1 - seg.contact);
+      this._drawPaw(ctx, -0.23, 0.267 + seg.kick * 0.05, 0.096, 0.058, -0.26);
+      if (seg.hang > 0.01) {
+        ctx.globalAlpha *= seg.hang;
+        this._drawPaw(ctx, -0.315, 0.08 - seg.kick * 0.05, 0.078, 0.043, -0.46);
+      }
+      if (seg.reach < 0.99) {
+        ctx.globalAlpha = alpha * (1 - seg.contact) * (1 - seg.reach);
+        this._drawPaw(ctx, 0.22, 0.257 + seg.perch * 0.034, 0.082, 0.051, -0.18);
+      }
+      ctx.globalAlpha = alpha;
 
       let mood = 'calm';
       if (dead) mood = 'dizzy';
       else if (won || this.recruitPulse > 0.3) mood = 'happy';
-      else if (dangling) mood = 'wide';
-      this._drawShrew(ctx, ts, i, now, isHead, mood);
-
+      else if (seg.falling) mood = 'wide';
+      else if (seg.effort) mood = 'focused';
+      this._drawShrew(ctx, 1, i, now, isHead, mood, true, seg.anchor);
       ctx.restore();
     }
+    drawLinks(true);
 
     // Bramble sting / mist chill: a brief tinted flash over the leader
     if (dead && this.oopsFlash > 0 && segs.length > 0) {
@@ -1616,9 +1709,114 @@ export class Renderer2D {
     ctx.restore();
   }
 
+  _drawFooting(ctx, seg, alpha) {
+    const ts = this.tileSize;
+    const { center, floor, face } = seg;
+    const size = ts * seg.scale;
+    ctx.save();
+    ctx.translate(center, floor);
+    ctx.scale(ts, ts);
+    ctx.globalAlpha = alpha * seg.contact;
+    dab(ctx, '#21192159', 0, 0.003, 0.34 * seg.scale, 0.056);
+    if (seg.anchor > 0.01) {
+      const gold = this.theme.fireflyA;
+      ctx.globalAlpha *= seg.anchor;
+      this._blob(ctx, gold, 0, 0.008, 0.55, 0.14);
+      ctx.strokeStyle = gold + 'd4';
+      ctx.lineWidth = 0.021;
+      ctx.beginPath();
+      ctx.ellipse(0, 0.008, 0.39, 0.057, 0, 0.13, Math.PI * 0.91);
+      ctx.moveTo(-0.385, -0.015);
+      ctx.lineTo(-0.462, -0.064);
+      ctx.moveTo(-0.337, -0.031);
+      ctx.lineTo(-0.365, -0.098);
+      ctx.moveTo(0.385, -0.015);
+      ctx.lineTo(0.462, -0.064);
+      ctx.moveTo(0.337, -0.031);
+      ctx.lineTo(0.365, -0.098);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(center, floor);
+    ctx.scale(size * face, size);
+    ctx.globalAlpha = alpha * seg.contact;
+    this._drawPaw(ctx, -0.205 - seg.anchor * 0.078, -0.042, 0.10, 0.053, -0.16);
+    if (seg.anchor > 0.01) {
+      ctx.globalAlpha *= seg.anchor;
+      this._drawPaw(ctx, -0.068, -0.062, 0.082, 0.048, 0.13);
+    }
+    ctx.globalAlpha = alpha * seg.contact * (1 - seg.reach);
+    this._drawPaw(ctx, 0.214 + seg.anchor * 0.062, -0.046, 0.10, 0.056, 0.10);
+    ctx.restore();
+  }
+
+  _drawPaw(ctx, x, y, rx, ry, angle) {
+    dab(ctx, '#70484a', x, y, rx, ry, angle);
+    dab(ctx, '#ce9782', x + rx * 0.08, y - ry * 0.14, rx * 0.85, ry * 0.69, angle);
+    dab(ctx, '#f8ccaa', x + rx * 0.43, y - ry * 0.19, rx * 0.24, ry * 0.24, angle);
+  }
+
+  _drawCaravanLink(ctx, segs, link, weight, near, now, alpha) {
+    const from = segs[link.from];
+    const to = segs[link.to];
+    if (weight < 0.01 || (!near && link.onePaw) || !from || !to || Math.min(from.scale, to.scale) < 0.05) return;
+    const ts = this.tileSize;
+    if (link.kind === 'tail') {
+      if (near) return;
+      const x = to.x - to.face * ts * 0.27 * to.scale;
+      const y = to.y + ts * 0.08 * to.scale;
+      const mx = from.x + from.face * ts * 0.497 * from.scale;
+      const my = from.y + ts * 0.058 * from.scale;
+      const sway = this.reducedMotion ? 0.03 : Math.sin(now * 0.006 + link.from * 1.3) * 0.045 + 0.02;
+      ctx.globalAlpha = alpha * weight;
+      ctx.strokeStyle = '#452933';
+      ctx.lineWidth = Math.max(2.3, ts * 0.065) * to.scale;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo((x + mx) / 2, (y + my) / 2 + ts * sway, mx, my);
+      ctx.stroke();
+      ctx.strokeStyle = TAIL_PINK;
+      ctx.lineWidth = Math.max(1.6, ts * 0.042) * to.scale;
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+      return;
+    }
+
+    const up = link.kind === 'up';
+    const side = near ? 1 : -1;
+    const direction = Math.sign(to.center - from.center) || from.face;
+    const size = ts * from.scale;
+    const targetSize = ts * to.scale;
+    const x = from.x + (up ? side * 0.147 : direction * 0.248) * size;
+    const y = from.y + (up ? -0.218 : side * 0.064 + 0.075) * size;
+    const px = to.x + (up ? side * 0.179 : direction * (-0.299 + side * 0.055)) * targetSize;
+    const py = to.y + (up ? 0.205 + to.perch * 0.074 : -0.101 - side * 0.067) * targetSize;
+    const elbowX = (x + px) / 2 + (up ? side * (0.17 - from.hang * 0.08) * size : 0);
+    const elbowY = (y + py) / 2 + (up ? 0 : side * 0.087 * size);
+    ctx.globalAlpha = alpha * weight;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(elbowX, elbowY, px, py);
+    ctx.strokeStyle = '#593b3d';
+    ctx.lineWidth = size * (near ? 0.163 : 0.131);
+    ctx.stroke();
+    ctx.strokeStyle = near ? '#bb8870' : '#966759';
+    ctx.lineWidth *= 0.73;
+    ctx.stroke();
+    if (near) {
+      ctx.strokeStyle = '#e4ad8977';
+      ctx.lineWidth *= 0.39;
+      ctx.stroke();
+    }
+    this._drawPaw(ctx, px, py, size * 0.084, size * 0.063, up ? -0.43 * side : -0.49 * direction);
+    ctx.globalAlpha = alpha;
+  }
+
   /** One shrew in local space, with a cached painted body and a live expression. */
-  _drawShrew(ctx, ts, index, now, isHead, mood) {
-    const portrait = this._shrewPortrait(isHead);
+  _drawShrew(ctx, ts, index, now, isHead, mood, caravan = false, brace = 0) {
+    const portrait = this._shrewPortrait(isHead, caravan);
     ctx.drawImage(portrait, -ts * 0.65, -ts * 0.52, ts * 1.3, ts * 1.04);
     ctx.save();
     ctx.scale(ts, ts);
@@ -1628,7 +1826,15 @@ export class Renderer2D {
     const eyeR = isHead ? 0.075 : 0.071;
     const period = 3300 + index * 410;
     const phase = ((now + index * 941) % period) / period;
-    const blink = !this.reducedMotion && phase > 0.95 && mood === 'calm';
+    const focused = mood === 'focused';
+    const blink = !this.reducedMotion && phase > 0.95 && (mood === 'calm' || focused);
+    if (brace > 0.01) {
+      ctx.save();
+      ctx.globalAlpha *= brace;
+      dab(ctx, '#efa3918c', 0.301, 0.093, 0.105, 0.066, -0.18);
+      dab(ctx, '#ffd4ad78', 0.321, 0.089, 0.041, 0.022, -0.24);
+      ctx.restore();
+    }
     if (mood === 'dizzy') {
       line(ctx, ink, 0.031, 'M.161 -.116 L.261 -.020 M.252 -.118 L.162 -.019');
     } else if (mood === 'happy') {
@@ -1641,14 +1847,28 @@ export class Renderer2D {
       dab(ctx, '#e8b6909c', eyeX, eyeY, eyeR * 1.18, eyeR * 1.23 * wide, 0.27);
       dab(ctx, ink, eyeX + 0.009, eyeY, eyeR, eyeR * 1.11 * wide, 0.26);
       dab(ctx, '#8b5347', eyeX + 0.015, eyeY + 0.031, eyeR * 0.59, eyeR * 0.44, -0.2);
-      dab(ctx, '#fff1d5', eyeX + 0.028, eyeY - 0.025, 0.026, 0.029, 0.2);
+      dab(ctx, '#fff1d5', eyeX + (focused ? 0.041 : 0.028), eyeY - 0.025, 0.026, 0.029, 0.2);
       dab(ctx, '#efd9be', eyeX - 0.019, eyeY + 0.023, 0.010, 0.011);
+    }
+    if (focused) {
+      ctx.beginPath();
+      ctx.moveTo(0.139, -0.171 - brace * 0.013);
+      ctx.quadraticCurveTo(0.196, -0.19, 0.282, -0.13);
+      ctx.strokeStyle = '#583735';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 0.022 + brace * 0.008;
+      ctx.stroke();
+    }
+    if (!this.reducedMotion && mood === 'calm' && phase > 0.38 && phase < 0.49) {
+      const sniff = Math.sin((phase - 0.38) / 0.11 * TAU) ** 2;
+      dab(ctx, '#ffd0b6', 0.51, 0.041 - sniff * 0.016, 0.018, 0.012);
     }
     ctx.restore();
   }
 
-  _shrewPortrait(isHead) {
-    if (this._portraits.has(isHead)) return this._portraits.get(isHead);
+  _shrewPortrait(isHead, caravan) {
+    const key = isHead ? 'leader' : caravan ? 'follower' : 'stray';
+    if (this._portraits.has(key)) return this._portraits.get(key);
     const sprite = document.createElement('canvas');
     sprite.width = 260;
     sprite.height = 208;
@@ -1663,7 +1883,7 @@ export class Renderer2D {
     // Far ear and paws tuck behind the round body.
     dab(ctx, shade, 0.112, -0.228, 0.086, 0.114, 0.40);
     dab(ctx, '#ac696d', 0.119, -0.244, 0.05, 0.07, 0.36);
-    for (const x of [-0.198, 0.216]) {
+    for (const x of caravan ? [] : [-0.198, 0.216]) {
       dab(ctx, '#754c4a', x, 0.287, 0.09, 0.053, -0.14);
       dab(ctx, TAIL_PINK, x + 0.011, 0.298, 0.071, 0.035, -0.11);
       line(ctx, '#efc3a1', 0.012, `M${x + 0.035} .3 l.019 -.002`);
@@ -1712,7 +1932,7 @@ export class Renderer2D {
     dab(ctx, '#894959', 0.500, 0.058, 0.053, 0.046, 0.24);
     dab(ctx, '#e28d94', 0.507, 0.051, 0.045, 0.038, 0.27);
     dab(ctx, '#ffd0b6', 0.495, 0.037, 0.019, 0.012, -0.18);
-    this._portraits.set(isHead, sprite);
+    this._portraits.set(key, sprite);
     return sprite;
   }
 
