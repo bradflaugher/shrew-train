@@ -90,6 +90,8 @@ class ShrewTrainApp {
     this.overlayOpenedAt = 0;
     this.lastNextAt = 0;
     this.navMode = null;
+    this.gamepadActive = false;
+    this.dockHintTimer = null;
     this.hudPrev = {};
     this.keyHold = new HoldRepeater(MOVE_REPEAT);
     this.undoHold = new HoldRepeater(UNDO_REPEAT);
@@ -99,7 +101,10 @@ class ShrewTrainApp {
 
     this.renderer = new Renderer2D($('game-canvas'));
     this.gamepad = new GamepadController({
-      onActivity: () => this.setNavMode('keys'),
+      onActivity: () => {
+        this.setNavMode('keys');
+        this.setGamepadActive(true);
+      },
       onMove: (dir) => {
         if (this.hasOpenOverlay()) return this.navigateOverlay(dir);
         return this.handleMove(dir);
@@ -130,6 +135,7 @@ class ShrewTrainApp {
     this.bindUI();
     this.bindInputs();
     this.setNavMode(window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'pointer' : 'keys');
+    this.wakeDockHint();
 
     // Check URL params (?daily=YYYY-MM-DD or ?seed=...&diff=...)
     const params = new URLSearchParams(window.location.search);
@@ -169,6 +175,21 @@ class ShrewTrainApp {
     this.navMode = mode;
     document.documentElement.dataset.nav = mode;
     this.renderer.setTapHints(mode === 'pointer');
+  }
+
+  wakeDockHint() {
+    const el = $('dock-hint');
+    if (!el) return;
+    el.classList.remove('is-dimmed');
+    clearTimeout(this.dockHintTimer);
+    this.dockHintTimer = setTimeout(() => el.classList.add('is-dimmed'), 6000);
+  }
+
+  setGamepadActive(active) {
+    if (this.gamepadActive === active) return;
+    this.gamepadActive = active;
+    document.body.classList.toggle('gamepad-active', active);
+    this.wakeDockHint();
   }
 
   toggleMute(notify = true) {
@@ -807,10 +828,18 @@ class ShrewTrainApp {
     // Belt and braces against browser gestures the CSS can't fully switch off.
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     document.addEventListener('dblclick', (e) => e.preventDefault());
-    window.addEventListener('pointerdown', () => this.setNavMode('pointer'), true);
+    window.addEventListener('pointerdown', () => {
+      this.setNavMode('pointer');
+      this.setGamepadActive(false);
+    }, true);
+    window.addEventListener('gamepaddisconnected', () => {
+      const pads = navigator.getGamepads?.() ?? [];
+      if (![...pads].some((p) => p?.connected)) this.setGamepadActive(false);
+    });
 
     // Keyboard controls
     window.addEventListener('keydown', (e) => {
+      this.setGamepadActive(false);
       const key = e.key.toLowerCase();
       const overlayOpen = this.hasOpenOverlay();
 
