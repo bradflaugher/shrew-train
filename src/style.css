@@ -848,3 +848,7 @@ html[data-nav="keys"] :focus {
     transition-duration: 0.01ms !important;
   }
 }
+
+.credit-links { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); text-align: center; }
+.credit-links a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.credit-links a:hover { color: var(--text); }
