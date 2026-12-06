@@ -228,6 +228,11 @@ html[data-nav="keys"] :focus {
   }
 }
 
+.dock-btn.confirming {
+  background-color: rgba(240, 152, 92, 0.24);
+  color: var(--accent-2);
+}
+
 .scoreboard {
   width: min(100%, 468px);
   display: grid;

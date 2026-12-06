@@ -318,14 +318,40 @@ class ShrewTrainApp {
     clearTimeout(this.landTimer);
     this.winTimer = null;
     this.landTimer = null;
+    this.disarmSkipConfirm();
     this.keyHold.stop();
     this.undoHold.stop();
   }
 
-  nextLevel() {
+  disarmSkipConfirm() {
+    if (!this.skipConfirmTimer) return;
+    clearTimeout(this.skipConfirmTimer);
+    this.skipConfirmTimer = null;
+    const btn = $('btn-new-level');
+    if (btn) {
+      btn.classList.remove('confirming');
+      const textNode = [...btn.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+      if (textNode) textNode.textContent = 'Next';
+    }
+  }
+
+  nextLevel(force = false) {
     // A double-tap on Next (or a held Enter) must not skip two trails.
     const now = performance.now();
     if (now - this.lastNextAt < 320) return;
+    const unsolved = this.state && this.state.status !== 'won';
+    if (!force && unsolved && !this.skipConfirmTimer) {
+      const btn = $('btn-new-level');
+      if (btn) {
+        btn.classList.add('confirming');
+        const textNode = [...btn.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+        if (textNode) textNode.textContent = 'Skip?';
+      }
+      this.showToast('Press Next again to skip this trail');
+      this.skipConfirmTimer = setTimeout(() => this.disarmSkipConfirm(), 4000);
+      return;
+    }
+    this.disarmSkipConfirm();
     this.lastNextAt = now;
     if (this.isDaily) {
       this.startTrail(this.levelNum, this.difficulty);
@@ -710,7 +736,7 @@ class ShrewTrainApp {
     window.addEventListener('pointerup', endUndoHold);
     window.addEventListener('pointercancel', endUndoHold);
     $('btn-reset').addEventListener('click', () => this.resetLevel());
-    $('btn-new-level').addEventListener('click', () => this.nextLevel());
+    $('btn-new-level').addEventListener('click', () => this.nextLevel(false));
 
     $('btn-oops-undo').addEventListener('click', () => this.undo());
     $('btn-oops-reset').addEventListener('click', () => this.resetLevel());
@@ -718,7 +744,7 @@ class ShrewTrainApp {
     $('btn-play-daily').addEventListener('click', () => this.startDaily(getTodayISO()));
     $('btn-copy-daily').addEventListener('click', () => this.copyText(this.shareUrl(getTodayISO())));
 
-    $('btn-win-next').addEventListener('click', () => this.nextLevel());
+    $('btn-win-next').addEventListener('click', () => this.nextLevel(true));
     $('btn-share').addEventListener('click', () => this.shareCurrent(true));
     $('btn-replay-level').addEventListener('click', () => {
       this.closeAllOverlays();
@@ -831,7 +857,7 @@ class ShrewTrainApp {
 
       if (key === 'r') { e.preventDefault(); this.resetLevel(); }
       else if (key === 'h') { e.preventDefault(); this.requestHint(); }
-      else if (key === 'n') { e.preventDefault(); this.nextLevel(); }
+      else if (key === 'n') { e.preventDefault(); this.nextLevel(false); }
       else if (key === 't') { e.preventDefault(); this.cycleTheme(); }
       else if (key === 'm') { e.preventDefault(); this.toggleMute(); }
       else if (key === 'f') { e.preventDefault(); this.toggleFullscreen(); }
