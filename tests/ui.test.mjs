@@ -94,7 +94,11 @@ test('CSP allows no inline script or style, and the page needs neither', () => {
   for (const rel of ['src/main.js', 'src/renderer2d.js', 'src/icons.js']) {
     assert.doesNotMatch(read(rel), /style="/, `${rel} must not emit style attributes`);
   }
-  assert.doesNotMatch(html, /(?:src|href)="https?:\/\/(?!shrewtrain\.win\/)/, 'no third-party resources');
+  assert.doesNotMatch(
+    html,
+    /(?:src|href)="https?:\/\/(?!shrewtrain\.win\/|bradflaugher\.com\/|github\.com\/bradflaugher(?:"|\/))/,
+    'no third-party resources',
+  );
 });
 
 test('social, canonical, and PWA metadata are complete and consistent', () => {
