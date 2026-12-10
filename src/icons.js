@@ -22,6 +22,8 @@ const PATHS = {
   right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   sparkle: '<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>',
   moon: '<path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.2 8.2 0 1 0 20 14.2z"/>',
+  play: '<polygon points="7,5 19,12 7,19" fill="currentColor" stroke="none"/>',
+  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M4 5.5V22M8 7h8M8 11h6"/>',
 };
 
 export function icon(name, cls = '') {

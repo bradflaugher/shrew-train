@@ -95,6 +95,11 @@
 
     <!-- Free stage area -->
     <main class="stage-wrap" id="stage">
+      <div id="caravan-whisper" class="caravan-whisper hidden" aria-live="polite">
+        <span class="whisper-copy">Guide the <strong>lead shrew</strong> — the rest follow blindly by the tail</span>
+        <button type="button" id="btn-whisper-guide" class="whisper-link">Why?</button>
+      </div>
+
       <div id="stage-toast" class="stage-toast" aria-live="polite"></div>
 
       <div id="oops-banner" class="oops-banner hidden" role="alert">
@@ -177,20 +182,38 @@
       </div>
     </div>
 
-    <!-- How to Play Modal -->
+    <!-- How to Play / Caravan Field Guide Modal -->
     <div id="modal-help" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <div class="modal-card modal-card-wide">
         <button type="button" class="close-btn modal-close" data-close="modal-help" aria-label="Close"><span data-icon="close"></span></button>
-        <div class="modal-badge"><span data-icon="shrew"></span>Caravan Guide</div>
-        <h2 id="help-title">How to Play</h2>
+        <div class="modal-badge"><span data-icon="shrew"></span>Caravan Field Guide</div>
+        <h2 id="help-title">How Shrew Trains Work</h2>
+        <p class="help-lead"><strong>Only the lead shrew sees where to go.</strong> Every follower keeps its eyes shut and bites onto the tail ahead — steer the leader, and the whole chain follows blindly, step for step.</p>
+
+        <figure class="help-figure">
+          <canvas id="help-demo-canvas" class="help-demo-canvas" aria-label="Animated forest diagram showing the bright-eyed lead shrew, eyes-closed followers gripping each other's tails, and one grounded shrew holding the whole train up over a gap"></canvas>
+        </figure>
+
+        <section class="science-card" aria-label="Real-world shrew caravan biology">
+          <div class="science-head">
+            <span data-icon="book"></span>
+            <strong>Real shrews really do this!</strong>
+          </div>
+          <p class="science-copy">In nature, white-toothed shrews (<em>Crocidura</em> &amp; <em>Suncus</em>) travel in a real <em>caravan</em>. Young shrews have poor eyesight and keep their eyes shut, clamping onto the tail ahead to follow their mother blindly in a single-file train so nobody gets lost.</p>
+          <div class="science-links">
+            <a class="science-link science-link-primary" href="https://www.youtube.com/watch?v=ALItxhn86Fk" target="_blank" rel="noopener noreferrer"><span data-icon="play"></span>Watch real shrews caravanning</a>
+            <a class="science-link" href="https://www.youtube.com/watch?v=sxvFppPO7zE" target="_blank" rel="noopener noreferrer"><span data-icon="play"></span>Lab footage (<em>S. murinus</em>)</a>
+            <a class="science-link" href="https://en.wikipedia.org/wiki/Lesser_white-toothed_shrew" target="_blank" rel="noopener noreferrer">Biology notes</a>
+          </div>
+        </section>
+
         <ul class="help-list">
-          <li><strong>Move the caravan:</strong> Use <kbd>Arrow</kbd> / <kbd>WASD</kbd>, swipe one tile at a time, tap a glowing tile beside the leader, or use a gamepad.</li>
-          <li><strong>Gravity rules:</strong> Your whole shrew train stays up as long as <em>even one</em> shrew rests on mossy ground, a stray shrew, or a grounded stone.</li>
-          <li><strong>Recruit strays:</strong> Step into the tree forks where stray shrews nest to grow your train by +1 — longer trains can climb higher and bridge wider gaps!</li>
-          <li><strong>Push mossy stones:</strong> Nudge boulders into gaps or onto ledges to build stepping stones.</li>
-          <li><strong>Watch for thorns:</strong> Falling onto thorny brambles or into the misty abyss triggers an oops — press <kbd>Z</kbd> to undo anytime, or hold it to rewind.</li>
-          <li><strong>Reach the burrow:</strong> Once all strays join the train, the hollow tree burrow glows golden. Step inside to win!</li>
-          <li><strong>Shortcuts:</strong> <kbd>R</kbd> reset · <kbd>H</kbd> hint · <kbd>N</kbd> next · <kbd>L</kbd> trails · <kbd>T</kbd> theme · <kbd>M</kbd> sound. Gamepad: <kbd>B</kbd> undo · <kbd>Y</kbd> reset · <kbd>X</kbd> hint · <kbd>Start</kbd> trails · <kbd>Select</kbd> help — every menu works with the D-pad and <kbd>A</kbd>.</li>
+          <li><strong>Steer the leader:</strong> Use <kbd>Arrow</kbd> / <kbd>WASD</kbd>, swipe one tile at a time, tap a glowing tile beside the leader, or use a gamepad.</li>
+          <li><strong>One footing holds all:</strong> Your entire train stays aloft as long as <em>even one</em> shrew rests on mossy ground, a stray in a sapling, or a grounded stone.</li>
+          <li><strong>Recruit strays (+1):</strong> Step into sapling nests to wake sleeping strays and lengthen your train — longer trains climb higher and bridge wider gaps.</li>
+          <li><strong>Push mossy stones &amp; dodge thorns:</strong> Nudge boulders into gaps. Hit thorns or fall into the mist? Press <kbd>Z</kbd> (or hold) to rewind anytime.</li>
+          <li><strong>Reach the burrow:</strong> Once all strays are aboard, the hollow tree hearth glows golden. Lead the caravan inside to win!</li>
+          <li><strong>Shortcuts:</strong> <kbd>R</kbd> reset · <kbd>H</kbd> hint · <kbd>N</kbd> next · <kbd>L</kbd> trails · <kbd>T</kbd> theme · <kbd>M</kbd> sound. Gamepad: <kbd>B</kbd> undo · <kbd>Y</kbd> reset · <kbd>X</kbd> hint · <kbd>Start</kbd> trails · <kbd>Select</kbd> guide.</li>
         </ul>
         <div class="modal-actions">
           <button type="button" class="dock-btn dock-btn-primary" data-close="modal-help" data-primary>Got it</button>
