@@ -75,6 +75,8 @@ class ShrewTrainApp {
     this.levelNum = Number(this.store.levelNum) > 0 ? Number(this.store.levelNum) : 1;
     this.streak = Number(this.store.streak) || 0;
     this.muted = Boolean(this.store.muted);
+    this.seenWhisper = Boolean(this.store.seenWhisper);
+    this.sessionMoves = 0;
     this.dailyRecords = this.store.dailyRecords || {};
     this.isDaily = false;
     this.dailyDate = getTodayISO();
@@ -156,6 +158,9 @@ class ShrewTrainApp {
     }
 
     this.syncLayout();
+    if (!this.seenWhisper) {
+      $('caravan-whisper').classList.remove('hidden');
+    }
     this.renderer.start();
     this.gamepad.start();
   }
@@ -207,6 +212,7 @@ class ShrewTrainApp {
       levelNum: this.levelNum,
       streak: this.streak,
       muted: this.muted,
+      seenWhisper: this.seenWhisper,
       dailyRecords: this.dailyRecords,
     });
   }
@@ -438,7 +444,21 @@ class ShrewTrainApp {
     }
 
     this.updateHUD();
+    this.sessionMoves += 1;
+    if (!this.seenWhisper && this.sessionMoves >= 2) {
+      this.dismissWhisper();
+    }
     return !(ev.died || ev.won || ev.fallSteps > 0 || ev.recruited);
+  }
+
+  dismissWhisper() {
+    if (this.seenWhisper) return;
+    this.seenWhisper = true;
+    this.persist();
+    const el = $('caravan-whisper');
+    if (!el || el.classList.contains('hidden')) return;
+    el.classList.add('fading');
+    setTimeout(() => el.classList.add('hidden'), 360);
   }
 
   /** Step back one move. Returns false when there is nothing left to undo. */
@@ -586,6 +606,10 @@ class ShrewTrainApp {
     $('scrim').classList.add('show');
     this.overlayOpenedAt = performance.now();
     for (const bid of BACKDROP_IDS) $(bid).inert = true;
+    if (id === 'modal-help') {
+      this.dismissWhisper();
+      this.renderer.setFieldGuideCanvas($('help-demo-canvas'));
+    }
 
     // Land focus on the dialog's main action so Enter / gamepad A just works.
     const target = el.querySelector('.preset-card.active') || el.querySelector('[data-primary]') || el.querySelector(FOCUSABLE);
@@ -609,6 +633,7 @@ class ShrewTrainApp {
       if (el) el.classList.add('hidden');
     });
     $('scrim').classList.remove('show');
+    this.renderer.setFieldGuideCanvas(null);
     for (const bid of BACKDROP_IDS) $(bid).inert = false;
     if (!wasOpen) return;
     const back = this.lastFocus;
@@ -741,6 +766,7 @@ class ShrewTrainApp {
     $('btn-difficulty').addEventListener('click', () => this.toggleDrawer('drawer-difficulty'));
     $('btn-hint').addEventListener('click', () => this.requestHint());
     $('btn-help').addEventListener('click', () => this.openOverlay('modal-help'));
+    $('btn-whisper-guide').addEventListener('click', () => this.openOverlay('modal-help'));
     $('btn-theme').addEventListener('click', () => this.cycleTheme());
     $('btn-mute').addEventListener('click', () => this.toggleMute());
     $('btn-fullscreen').addEventListener('click', () => this.toggleFullscreen());

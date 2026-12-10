@@ -96,8 +96,13 @@ test('CSP allows no inline script or style, and the page needs neither', () => {
   }
   assert.doesNotMatch(
     html,
-    /(?:src|href)="https?:\/\/(?!shrewtrain\.win\/|bradflaugher\.com\/|github\.com\/bradflaugher(?:"|\/))/,
-    'no third-party resources',
+    /\bsrc="https?:\/\//,
+    'no third-party runtime src resources',
+  );
+  assert.doesNotMatch(
+    html,
+    /\bhref="https?:\/\/(?!shrewtrain\.win\/|bradflaugher\.com\/|github\.com\/bradflaugher(?:"|\/)|www\.youtube\.com\/watch\?v=(?:ALItxhn86Fk|sxvFppPO7zE)"|en\.wikipedia\.org\/wiki\/Lesser_white-toothed_shrew")/,
+    'no unvetted third-party links',
   );
 });
 

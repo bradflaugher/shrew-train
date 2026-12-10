@@ -299,6 +299,13 @@ export class Renderer2D {
 
     this._raf = null;
     this._lastTime = 0;
+    this._guideCanvas = null;
+  }
+
+  /** Attach or detach the live Caravan Field Guide diorama canvas. */
+  setFieldGuideCanvas(canvas) {
+    this._guideCanvas = canvas || null;
+    if (this._guideCanvas) this.renderFieldGuide(this._guideCanvas, performance.now());
   }
 
   _initScenery() {
@@ -838,6 +845,10 @@ export class Renderer2D {
     this._drawFireflies(ctx, now, true);
 
     ctx.restore();
+
+    if (this._guideCanvas) {
+      this.renderFieldGuide(this._guideCanvas, now);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1195,6 +1206,8 @@ export class Renderer2D {
       }
     }
     if (!top) return;
+    // Soft moonlit rim-light along the grassy crest so playable ledges pop cleanly from the forest.
+    line(ctx, th.moonColor + '48', 0.028, `M${left ? 0.1 : -0.01} .045 Q.5 .008 ${right ? 0.9 : 1.01} .045`);
     for (let i = 0; i < 52; i++) {
       const x = (left ? 0.045 : 0) + random() * (1 - (left ? 0.045 : 0) - (right ? 0.045 : 0));
       const y = (random() ** 2) * 0.20;
@@ -1287,8 +1300,19 @@ export class Renderer2D {
       ctx.globalAlpha = open;
       ctx.drawImage(this._prop('hearth', (g) => this._paintHearth(g)), px, py, ts * 2, ts * 2);
       const flicker = this.reducedMotion ? 0 : Math.sin(now * 0.004) * 0.035 + Math.sin(now * 0.009) * 0.021;
-      ctx.globalAlpha = open * (0.16 + flicker);
-      this._blob(ctx, this.theme.exitGlow, px + ts, py + ts * 1.21, ts * 0.71, ts * 0.39);
+      ctx.globalAlpha = open * (0.18 + flicker);
+      this._blob(ctx, this.theme.exitGlow, px + ts, py + ts * 1.21, ts * 0.78, ts * 0.44);
+      // Warm rising hearth embers beckon once all strays are aboard.
+      if (!this.reducedMotion) {
+        for (let i = 0; i < 3; i++) {
+          const cycle = ((now * 0.00045 + i * 0.33) % 1);
+          const ex = px + ts * (0.94 + Math.sin(now * 0.002 + i * 2.4) * 0.14);
+          const ey = py + ts * (1.15 - cycle * 0.75);
+          ctx.globalAlpha = open * Math.sin(cycle * Math.PI) * 0.78;
+          this._blob(ctx, this.theme.exitGlow, ex, ey, ts * 0.09);
+          dab(ctx, '#fff3c9', ex, ey, ts * 0.024, ts * 0.024);
+        }
+      }
       ctx.restore();
     }
   }
@@ -1409,6 +1433,19 @@ export class Renderer2D {
       line(ctx, TAIL_PINK, 0.034, 'M-.26 .151 C-.58 .219 -.418 .414 -.09 .315');
       this._drawShrew(ctx, 1, i, now, false, awake ? 'calm' : 'sleeping');
       ctx.restore();
+      // Subtle drifting sleep motes over curled-up strays so players distinguish them from the caravan.
+      if (!awake) {
+        ctx.save();
+        ctx.font = `italic 600 ${Math.max(9, Math.round(ts * 0.18))}px Georgia, serif`;
+        ctx.fillStyle = th.moonColor;
+        ctx.textAlign = 'center';
+        const phase = this.reducedMotion ? 0.35 : ((now * 0.00038 + i * 0.41) % 1);
+        const zx = x + ts * (0.28 + Math.sin(phase * TAU) * 0.05);
+        const zy = y - ts * (0.26 + phase * 0.24);
+        ctx.globalAlpha = Math.sin(phase * Math.PI) * 0.62;
+        ctx.fillText('z', zx, zy);
+        ctx.restore();
+      }
     }
   }
 
@@ -1591,6 +1628,16 @@ export class Renderer2D {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
+    // Soft warm lantern aura around the lead shrew so the player's eye locks onto the guide immediately.
+    if (segs.length > 0 && !dead && !(won && this.winStart > 0)) {
+      const lead = segs[0];
+      const haloPulse = calm ? 0 : Math.sin(now * 0.0032) * 0.04;
+      ctx.save();
+      ctx.globalAlpha = alpha * (0.24 + haloPulse);
+      this._blob(ctx, this.theme.fireflyA, lead.x + lead.face * ts * 0.14, lead.y - ts * 0.04, ts * 0.72, ts * 0.56);
+      ctx.restore();
+    }
+
     for (const seg of segs) {
       if (seg.contact > 0.01) this._drawFooting(ctx, seg, alpha);
     }
@@ -1631,7 +1678,13 @@ export class Renderer2D {
       else if (won || this.recruitPulse > 0.3) mood = 'happy';
       else if (seg.role === 'anchor') mood = 'determined';
       else if (seg.role === 'airborne') mood = 'worried';
-      this._drawShrew(ctx, 1, i, now, isHead, mood, true, seg.anchor);
+      const lookDir = isHead ? state.facing : null;
+      this._drawShrew(ctx, 1, i, now, isHead, mood, true, seg.anchor, lookDir);
+      // Followers clamp their jaws visibly onto the tail ahead so the blind-following chain is unmistakable.
+      if (!isHead) {
+        const taut = segs[i - 1].tautTail;
+        this._drawTailGrip(ctx, taut);
+      }
       ctx.restore();
     }
 
@@ -1692,20 +1745,37 @@ export class Renderer2D {
     if (Math.min(owner.scale, follower.scale) < 0.05) return;
     const ts = this.tileSize;
     const [x, y] = this._shrewPoint(owner, -0.27, 0.073);
-    const [tipX, tipY] = this._shrewPoint(follower, 0.50, 0.058);
+    const [tipX, tipY] = this._shrewPoint(follower, 0.45, 0.092);
     const dx = tipX - x;
     const dy = tipY - y;
     const slack = 1 - owner.tautTail;
-    const sag = ts * (0.102 + owner.sway * 0.025) * slack;
-    const flick = owner.airborne * (0.15 + owner.sway * 0.08) * ts
+    const sag = ts * (0.105 + owner.sway * 0.025) * slack;
+    const flick = owner.airborne * (0.14 + owner.sway * 0.07) * ts
       / Math.max(ts * 0.18, Math.hypot(dx, dy));
     ctx.beginPath();
     ctx.moveTo(x, y);
     // The first span straightens under load. The curl is confined to the tip.
     ctx.quadraticCurveTo(x + dx * 0.36, y + dy * 0.36 + sag, x + dx * 0.72, y + dy * 0.72 + sag * 0.6);
     ctx.bezierCurveTo(x + dx * 0.81, y + dy * 0.81 + sag * 0.5,
-      x + dx * 0.96 + dy * flick, y + dy * 0.96 - dx * flick, tipX, tipY);
-    this._strokeTail(ctx, ts * owner.scale * lerp(0.031, 0.043, slack));
+      x + dx * 0.95 + dy * flick, y + dy * 0.95 - dx * flick, tipX, tipY);
+    this._strokeTail(ctx, ts * owner.scale * lerp(0.036, 0.048, slack), owner.tautTail);
+  }
+
+  /** Draws the clamped tail-end visibly gripped in a follower shrew's mouth. */
+  _drawTailGrip(ctx, taut = 0) {
+    // Clamped tail-tip tucked under the muzzle
+    line(ctx, '#58333e', 0.052, 'M.43 .104 Q.49 .098 .555 .094');
+    line(ctx, taut > 0.3 ? '#f0b89e' : TAIL_PINK, 0.032, 'M.43 .104 Q.49 .098 .555 .094');
+    // Tiny cream tooth-glint & upper lip clasp showing the bite hold
+    dab(ctx, '#fff6df', 0.456, 0.095, 0.021, 0.015, 0.12);
+    line(ctx, '#6a4244', 0.016, 'M.492 .086 Q.455 .106 .415 .098');
+    // Subtle golden tension ticks when this bite is holding weight over a gap
+    if (taut > 0.35) {
+      ctx.save();
+      ctx.globalAlpha *= Math.min(1, (taut - 0.25) * 1.4);
+      line(ctx, this.theme.fireflyA, 0.016, 'M.455 .152 L.475 .184 M.512 .144 L.542 .166');
+      ctx.restore();
+    }
   }
 
   _shrewPoint(seg, x, y) {
@@ -1718,17 +1788,29 @@ export class Renderer2D {
       seg.y + localX * sin + localY * cos];
   }
 
-  _strokeTail(ctx, width) {
+  _strokeTail(ctx, width, taut = 0) {
+    if (taut > 0.25) {
+      ctx.save();
+      ctx.globalAlpha *= Math.min(0.55, taut * 0.55);
+      ctx.strokeStyle = this.theme.fireflyA;
+      ctx.lineWidth = width * 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.strokeStyle = '#58333e';
-    ctx.lineWidth = width * 1.5;
+    ctx.lineWidth = width * 1.55;
     ctx.stroke();
-    ctx.strokeStyle = TAIL_PINK;
+    ctx.strokeStyle = taut > 0.3 ? '#edb49d' : TAIL_PINK;
     ctx.lineWidth = width;
+    ctx.stroke();
+    // Soft moonlit highlight along the top edge of the tail
+    ctx.strokeStyle = '#ffe5cf80';
+    ctx.lineWidth = width * 0.34;
     ctx.stroke();
   }
 
   /** One shrew in local space, with a cached painted body and a live expression. */
-  _drawShrew(ctx, ts, index, now, isHead, mood, caravan = false, brace = 0) {
+  _drawShrew(ctx, ts, index, now, isHead, mood, caravan = false, brace = 0, lookDir = null) {
     const portrait = this._shrewPortrait(isHead, caravan);
     ctx.drawImage(portrait, -ts * 0.65, -ts * 0.52, ts * 1.3, ts * 1.04);
     ctx.save();
@@ -1736,13 +1818,14 @@ export class Renderer2D {
     const eyeX = 0.215;
     const eyeY = -0.072;
     const ink = '#271b20';
-    const eyeR = isHead ? 0.075 : 0.071;
+    const eyeR = isHead ? 0.082 : 0.071;
     const period = 3300 + index * 410;
     const phase = ((now + index * 941) % period) / period;
     const determined = mood === 'determined';
     const worried = mood === 'worried';
     const surprised = mood === 'surprised';
     const wide = worried || surprised;
+    const blindFollower = caravan && !isHead;
     const blink = !this.reducedMotion && phase > 0.95 && mood === 'calm';
     if (determined && brace > 0.01) {
       ctx.save();
@@ -1756,21 +1839,34 @@ export class Renderer2D {
       line(ctx, ink, 0.031, 'M.161 -.116 L.261 -.020 M.252 -.118 L.162 -.019');
     } else if (mood === 'happy') {
       line(ctx, ink, 0.033, 'M.154 -.045 Q.212 -.161 .278 -.066');
+    } else if (blindFollower) {
+      // Followers keep their eyes shut and follow the leader blindly by gripping the tail ahead.
+      if (determined || wide) {
+        // Squeezed tightly shut under bracing effort or dangling over a gap
+        line(ctx, ink, 0.030, 'M.152 -.112 L.254 -.067 L.156 -.022');
+        line(ctx, '#533132', 0.013, 'M.256 -.067 L.284 -.074');
+      } else {
+        // Peaceful trusting closed eyelid
+        line(ctx, ink, 0.028, 'M.148 -.072 Q.210 -.006 .278 -.076');
+        line(ctx, '#533132', 0.013, 'M.258 -.059 L.286 -.052 M.216 -.034 L.224 -.014');
+      }
     } else if (mood === 'sleeping' || blink) {
       line(ctx, ink, 0.027, 'M.150 -.068 Q.206 -.002 .275 -.073');
       if (mood === 'sleeping') line(ctx, '#533132', 0.013, 'M.259 -.058 L.286 -.058');
     } else {
-      const openness = wide ? 1.25 : determined ? 0.81 : 1;
+      // Lead shrew (and awakened strays): bright, open, expressive eyes!
+      const openness = wide ? 1.25 : determined ? 0.84 : 1.06;
+      const gazeY = lookDir === 'up' ? -0.016 : lookDir === 'down' ? 0.016 : 0;
       if (wide) {
         dab(ctx, '#fbe8c4', 0.338, -0.087, 0.039, 0.043, 0.32);
         dab(ctx, ink, 0.346, -0.084, 0.026, 0.032, 0.32);
         dab(ctx, '#fff6df', 0.352, -0.098, 0.011, 0.012);
       }
-      dab(ctx, wide ? '#fbe8c4' : '#e8b6909c', eyeX, eyeY, eyeR * 1.19, eyeR * 1.23 * openness, 0.27);
-      dab(ctx, ink, eyeX + 0.009, eyeY, eyeR * (wide ? 0.93 : 1), eyeR * 1.11 * openness, 0.26);
-      dab(ctx, '#8b5347', eyeX + 0.015, eyeY + 0.031, eyeR * 0.59, eyeR * 0.44, -0.2);
-      dab(ctx, '#fff6df', eyeX + (determined ? 0.041 : 0.028), eyeY - 0.025, 0.026, 0.029, 0.2);
-      dab(ctx, '#efd9be', eyeX - 0.019, eyeY + 0.023, 0.010, 0.011);
+      dab(ctx, wide ? '#fbe8c4' : '#f2c99d', eyeX, eyeY, eyeR * 1.22, eyeR * 1.25 * openness, 0.27);
+      dab(ctx, ink, eyeX + 0.010, eyeY + gazeY, eyeR * (wide ? 0.93 : 1.02), eyeR * 1.12 * openness, 0.26);
+      dab(ctx, '#8b5347', eyeX + 0.015, eyeY + 0.031 + gazeY, eyeR * 0.59, eyeR * 0.44, -0.2);
+      dab(ctx, '#fff9e6', eyeX + (determined ? 0.042 : 0.030), eyeY - 0.026 + gazeY, 0.030, 0.033, 0.2);
+      dab(ctx, '#efd9be', eyeX - 0.019, eyeY + 0.023 + gazeY, 0.012, 0.013);
     }
     if (determined) {
       line(ctx, '#583735', 0.029, 'M.135 -.177 Q.192 -.169 .278 -.124 M.393 .137 Q.414 .124 .44 .128');
@@ -1800,9 +1896,10 @@ export class Renderer2D {
     const ctx = sprite.getContext('2d');
     ctx.setTransform(200, 0, 0, 200, 130, 104);
     const random = brushRandom(417);
-    const shade = isHead ? '#6e4640' : '#755052';
-    const middle = isHead ? '#ad765b' : '#a77d70';
-    const light = isHead ? '#e1ae7e' : '#dbad8f';
+    // Leader has a richer warm honey-russet coat; blind followers are slightly softer twilight-taupe.
+    const shade = isHead ? '#6e4138' : caravan ? '#64464e' : '#755052';
+    const middle = isHead ? '#ba7a55' : caravan ? '#98726c' : '#a77d70';
+    const light = isHead ? '#efc086' : caravan ? '#cfa793' : '#dbad8f';
     const cream = '#f4d6a9';
 
     // Far ear and paws tuck behind the round body.
@@ -1838,6 +1935,17 @@ export class Renderer2D {
     wash(ctx, 0.269, 0.072, 0.136, 0.095, '#ef8a87aa');
     foliage(ctx, random, ['#f5a19868', '#e4858068', '#f5b2a06b'], 0.275, 0.072, 0.075, 0.044, 35);
     ctx.restore();
+
+    // Moonlit rim-light & tiny golden scout-leaf crest on the lead shrew so the leader is unmistakable.
+    if (isHead) {
+      line(ctx, '#fff1c896', 0.019, 'M-.31 -.12 C-.22 -.26 -.01 -.29 .16 -.235 Q.29 -.20 .37 -.08');
+      // Two delicate sunlit leaves tucked behind the leader's ear
+      paint(ctx, '#5a7a48', 'M.02 -.265 Q.08 -.42 .22 -.38 Q.15 -.27 .02 -.265Z');
+      paint(ctx, '#b8d178', 'M.02 -.265 Q.08 -.40 .20 -.37 Q.13 -.29 .02 -.265Z');
+      paint(ctx, '#729452', 'M.00 -.262 Q-.07 -.39 -.01 -.46 Q.07 -.37 .00 -.262Z');
+      paint(ctx, '#e2d78c', 'M.00 -.268 Q-.04 -.37 -.005 -.435 Q.045 -.36 .00 -.268Z');
+      dab(ctx, '#fff3bf', 0.08, -0.355, 0.026, 0.024);
+    }
 
     const ear = ctx.createLinearGradient(-0.075, -0.37, 0.016, -0.117);
     ear.addColorStop(0, light);
@@ -1964,6 +2072,186 @@ export class Renderer2D {
         ctx.fillText(p.text, p.x, p.y);
       }
     }
+    ctx.restore();
+  }
+
+  /**
+   * Renders a self-contained painterly mini-diorama for the Caravan Field Guide:
+   * a 3-shrew train reaching out over a gap so players instantly see the bright-eyed
+   * leader, eyes-closed blind followers biting tails, and single-anchor cantilever hold.
+   */
+  renderFieldGuide(canvas, now = performance.now()) {
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const W = Math.max(260, Math.round(rect.width || 440));
+    const H = Math.max(120, Math.round(rect.height || 152));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pxW = Math.round(W * dpr);
+    const pxH = Math.round(H * dpr);
+    if (canvas.width !== pxW || canvas.height !== pxH) {
+      canvas.width = pxW;
+      canvas.height = pxH;
+    }
+    const ctx = canvas.getContext('2d');
+    const th = this.theme;
+    const calm = this.reducedMotion;
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    // Painterly nocturnal sky wash
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, th.sky[0]);
+    sky.addColorStop(0.65, th.sky[1]);
+    sky.addColorStop(1, th.sky[2]);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+    wash(ctx, W * 0.78, H * 0.28, W * 0.42, H * 0.55, th.haze + '3c');
+
+    // Subtle fireflies
+    for (let i = 0; i < 6; i++) {
+      const fx = W * (0.1 + i * 0.16) + (calm ? 0 : Math.sin(now * 0.001 + i * 1.9) * 8);
+      const fy = H * (0.2 + (i % 3) * 0.22) + (calm ? 0 : Math.cos(now * 0.0013 + i) * 5);
+      ctx.globalAlpha = 0.35 + 0.3 * Math.sin((calm ? 0 : now * 0.0025) + i * 2.1);
+      this._blob(ctx, i % 2 ? th.fireflyB : th.fireflyA, fx, fy, 6.5);
+    }
+    ctx.globalAlpha = 1;
+
+    // Ledge geometry: 2 mossy tiles on the left, open misty gap on the right
+    const ts = Math.min(54, Math.floor(W / 6.2), Math.floor(H / 2.65));
+    const baseY = Math.round(H * 0.66);
+    const leftX = Math.round(W * 0.5 - ts * 2.15);
+
+    // Draw 2 mossy ledge tiles on the left (under the anchor shrew)
+    const random = brushRandom(307);
+    const savedLevel = this.level;
+    this.level = {
+      width: 2,
+      height: 1,
+      grid: [[TILE.GROUND, TILE.GROUND]],
+    };
+    for (let gx = 0; gx < 2; gx++) {
+      ctx.save();
+      ctx.translate(leftX + gx * ts, baseY);
+      ctx.scale(ts, ts);
+      this._paintLedge(ctx, gx, 0, random);
+      ctx.restore();
+    }
+    this.level = savedLevel;
+
+    // Soft mist at bottom of the gap
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    this._blob(ctx, th.abyssMist, leftX + ts * 3.1, H * 0.96, ts * 1.9, ts * 0.52);
+    ctx.restore();
+
+    // 3-shrew caravan: [0] Lead (airborne, eyes open), [1] Mid (airborne, eyes shut), [2] Anchor (grounded on ledge, eyes shut)
+    const savedTs = this.tileSize;
+    this.tileSize = ts;
+    const sway = calm ? 0 : Math.sin(now * 0.0036);
+    const segs = [
+      // Lead shrew (index 0): reaching out over the gap, bright open eyes
+      {
+        x: leftX + ts * 3.42,
+        y: baseY - ts * 0.37 + sway * 1.4,
+        center: leftX + ts * 3.42,
+        floor: baseY,
+        face: 1, turn: 1, tilt: -0.09 + sway * 0.03,
+        scale: 1, anchor: 0, stretchX: 1, stretchY: 0.97,
+        tautTail: 1, airborne: 1, sway, role: 'airborne', contact: 0, falling: false,
+      },
+      // Middle follower (index 1): airborne, eyes shut, biting leader's tail
+      {
+        x: leftX + ts * 2.46,
+        y: baseY - ts * 0.34 - sway * 1.1,
+        center: leftX + ts * 2.46,
+        floor: baseY,
+        face: 1, turn: 1, tilt: -0.07 - sway * 0.025,
+        scale: 0.915, anchor: 0, stretchX: 1, stretchY: 0.96,
+        tautTail: 1, airborne: 1, sway: -sway, role: 'airborne', contact: 0, falling: false,
+      },
+      // Tail anchor (index 2): grounded on the mossy ledge, golden brace paws, eyes squeezed shut
+      {
+        x: leftX + ts * 1.44,
+        y: baseY - ts * 0.27,
+        center: leftX + ts * 1.48,
+        floor: baseY + ts * 0.02,
+        face: 1, turn: 1, tilt: -0.045,
+        scale: 0.89, anchor: 1, stretchX: 1.04, stretchY: 0.88,
+        tautTail: 0, airborne: 0, sway: 0, role: 'anchor', contact: 1, falling: false,
+      },
+    ];
+
+    // Warm leader aura
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    this._blob(ctx, th.fireflyA, segs[0].x + ts * 0.14, segs[0].y - ts * 0.04, ts * 0.72, ts * 0.56);
+    ctx.restore();
+
+    // Anchor footing glow & braced paws
+    this._drawFooting(ctx, segs[2], 1);
+
+    // Taut tail links
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    this._drawTailLink(ctx, segs[0], segs[1]);
+    this._drawTailLink(ctx, segs[1], segs[2]);
+    ctx.restore();
+
+    // Draw shrews back to front
+    const moods = ['calm', 'worried', 'determined'];
+    for (let i = 2; i >= 0; i--) {
+      const seg = segs[i];
+      const isHead = i === 0;
+      const size = ts * seg.scale;
+      ctx.save();
+      ctx.translate(seg.x, seg.y);
+      ctx.scale(seg.face, 1);
+      ctx.rotate(seg.tilt);
+      ctx.scale(size * seg.stretchX, size * seg.stretchY);
+      if (i === 2) {
+        ctx.beginPath();
+        ctx.moveTo(-0.27, 0.073);
+        ctx.bezierCurveTo(-0.44, 0.17, -0.62, 0.22, -0.59, 0.15);
+        this._strokeTail(ctx, 0.038);
+      }
+      if (seg.contact < 0.99) {
+        this._drawPaw(ctx, -0.19, 0.274 + seg.sway * 0.02, 0.088, 0.053, -0.19);
+        this._drawPaw(ctx, 0.18, 0.264 - seg.sway * 0.02, 0.084, 0.05, 0.12);
+      }
+      this._drawShrew(ctx, 1, i, now, isHead, moods[i], true, seg.anchor, 'right');
+      if (!isHead) this._drawTailGrip(ctx, 1);
+      ctx.restore();
+    }
+    this.tileSize = savedTs;
+
+    // Delicate storybook callout labels
+    const fontSize = Math.max(10.5, Math.min(12, Math.round(W * 0.027)));
+    ctx.font = `italic 600 ${fontSize}px "EB Garamond", Georgia, serif`;
+    ctx.textBaseline = 'middle';
+
+    const drawLabel = (text, tx, ty, ax, ay, align = 'center', accent = false) => {
+      ctx.save();
+      ctx.strokeStyle = accent ? th.fireflyA + '99' : '#f4e8d366';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty + (ay > ty ? 7 : -7));
+      ctx.lineTo(ax, ay);
+      ctx.stroke();
+      ctx.fillStyle = accent ? th.fireflyA : '#f4e8d3e6';
+      ctx.textAlign = align;
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = 4;
+      ctx.fillText(text, tx, ty);
+      ctx.restore();
+    };
+
+    const topY = Math.max(18, segs[0].y - ts * 0.96);
+    drawLabel('Eyes shut · grips tail', segs[1].x - ts * 0.18, topY, segs[1].x + ts * 0.08, segs[1].y - ts * 0.34, 'right', false);
+    drawLabel('Leader · eyes open', segs[0].x + ts * 0.12, topY, segs[0].x + ts * 0.08, segs[0].y - ts * 0.48, 'left', true);
+    drawLabel('1 footing holds the whole train', segs[2].x + ts * 0.52, Math.min(H - 14, baseY + ts * 0.62), segs[2].x + ts * 0.06, baseY + ts * 0.12, 'left', true);
+
     ctx.restore();
   }
 }

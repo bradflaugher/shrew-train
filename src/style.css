@@ -375,6 +375,8 @@ html[data-nav="keys"] :focus {
   position: relative;
   z-index: 10;
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
   padding: 4px max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   pointer-events: none;
@@ -789,6 +791,155 @@ html[data-nav="keys"] :focus {
   font-size: 11.5px;
   font-family: inherit;
   font-weight: 700;
+}
+
+/* First-visit gentle whisper pill above the board */
+.caravan-whisper {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px 5px 14px;
+  border-radius: 999px;
+  background: rgba(18, 25, 22, 0.72);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font: italic 500 13.5px/1.25 var(--font-body);
+  color: var(--muted);
+  box-shadow: 0 6px 18px rgba(6, 9, 8, 0.24);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  max-width: calc(100% - 16px);
+  text-align: center;
+}
+
+.caravan-whisper strong {
+  color: var(--accent-2);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.caravan-whisper.fading {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+
+.whisper-link {
+  border: 1px solid var(--border-strong);
+  background: rgba(238, 208, 150, 0.12);
+  color: var(--accent-2);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font: 600 12px/1.3 var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.whisper-link:hover {
+  background: rgba(238, 208, 150, 0.24);
+}
+
+/* Caravan Field Guide diorama & real-world evidence card */
+.modal-card-wide {
+  width: min(548px, 100%);
+  text-align: left;
+}
+
+.help-lead {
+  margin: 0 0 12px;
+  font-size: 15px;
+  line-height: 1.48;
+  color: var(--text);
+}
+
+.help-lead strong {
+  color: var(--accent-2);
+}
+
+.help-figure {
+  margin: 0 0 14px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.35);
+}
+
+.help-demo-canvas {
+  display: block;
+  width: 100%;
+  height: 152px;
+}
+
+.science-card {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgba(238, 208, 150, 0.06);
+  border: 1px solid var(--border);
+}
+
+.science-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--accent-2);
+  margin-bottom: 5px;
+}
+
+.science-head .ico {
+  width: 16px;
+  height: 16px;
+}
+
+.science-copy {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.46;
+  color: var(--text);
+}
+
+.science-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.science-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.science-link .ico {
+  width: 12px;
+  height: 12px;
+}
+
+.science-link:hover {
+  background: rgba(242, 222, 183, 0.13);
+  border-color: var(--border-strong);
+}
+
+.science-link-primary {
+  background: rgba(238, 208, 150, 0.16);
+  border-color: var(--border-strong);
+  color: var(--accent-2);
+}
+
+.science-link-primary:hover {
+  background: rgba(238, 208, 150, 0.26);
 }
 
 @media (max-width: 720px) {
