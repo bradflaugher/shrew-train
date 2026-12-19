@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { parseAsciiLevel, createInitialState, stepState } from '../src/engine.js';
+import { Renderer2D } from '../src/renderer2d.js';
 
 const root = new URL('../', import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
@@ -162,4 +164,49 @@ test('scoreboard never scrolls or hides a stat, and dialogs are reachable withou
     assert.match(html, new RegExp(`id="${id}"[^>]*role="dialog"[^>]*aria-modal="true"`), `${id} needs dialog semantics`);
   }
   assert.equal([...html.matchAll(/data-primary/g)].length, 3, 'each modal marks its main action');
+});
+
+test('Renderer2D animates both surviving and abyss-falling stones on side-by-side push and undo', () => {
+  const fakeCanvas = {
+    width: 800,
+    height: 600,
+    style: {},
+    getContext: () => ({}),
+  };
+  const renderer = new Renderer2D(fakeCanvas);
+  const lvl = parseAsciiLevel([
+    '........',
+    '......E.',
+    '..BB01..',
+    '..####..',
+    '........',
+  ]);
+  const prev = createInitialState(lvl);
+  renderer.level = lvl;
+  renderer.state = prev;
+  renderer.prevState = prev;
+
+  const res = stepState(lvl, prev, 'left');
+  assert.equal(res.valid, true);
+  renderer.transitionState(prev, res.state, res.events);
+
+  // Surviving stone (index 1 -> index 0) slides smoothly from (3,2) to (2,2) instead of snapping
+  assert.equal(renderer.anim.stoneAnims.length, 1);
+  assert.equal(renderer.anim.stoneAnims[0].fromX, 3);
+  assert.equal(renderer.anim.stoneAnims[0].toX, 2);
+
+  // Fallen stone (index 0) slides off ledge (2,2) -> (1,2) and tumbles past the bottom
+  assert.equal(renderer.fallingStones.length, 1);
+  assert.equal(renderer.fallingStones[0].fromX, 2);
+  assert.equal(renderer.fallingStones[0].midX, 1);
+  assert.ok(renderer.fallingStones[0].toY > lvl.height);
+
+  // Undoing clears fallingStones and animates both stones back to their prior positions
+  renderer.transitionState(res.state, prev, { rewind: true, stoneMoves: res.events.stoneMoves });
+  assert.equal(renderer.fallingStones.length, 0);
+  assert.equal(renderer.anim.stoneAnims.length, 2);
+  assert.equal(renderer.anim.stoneAnims[0].fadeIn, true);
+  assert.equal(renderer.anim.stoneAnims[0].toX, 2);
+  assert.equal(renderer.anim.stoneAnims[1].fadeIn, false);
+  assert.equal(renderer.anim.stoneAnims[1].toX, 3);
 });

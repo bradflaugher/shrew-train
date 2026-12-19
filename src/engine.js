@@ -315,6 +315,13 @@ export function stepState(level, state, dir) {
   const nextTrain = state.train.map((p) => ({ x: p.x, y: p.y }));
   const nextStrays = state.strays.map((p) => ({ x: p.x, y: p.y }));
   let nextStones = state.stones.map((p) => ({ x: p.x, y: p.y }));
+  const stoneMoves = state.stones.map((p) => ({
+    from: { x: p.x, y: p.y },
+    pushed: { x: p.x, y: p.y },
+    to: { x: p.x, y: p.y },
+    fell: false,
+  }));
+  let activeStoneIds = state.stones.map((_, i) => i);
 
   // Check pushable mossy stone(s)
   let pushedStones = 0;
@@ -347,6 +354,11 @@ export function stepState(level, state, dir) {
     for (const idx of chain) {
       nextStones[idx].x += vec.dx;
       nextStones[idx].y += vec.dy;
+      const track = stoneMoves[activeStoneIds[idx]];
+      track.pushed.x = nextStones[idx].x;
+      track.pushed.y = nextStones[idx].y;
+      track.to.x = nextStones[idx].x;
+      track.to.y = nextStones[idx].y;
     }
     pushedStones = chain.length;
   }
@@ -373,6 +385,7 @@ export function stepState(level, state, dir) {
         pushedStones,
         fallSteps: 0,
         stoneFallSteps: 0,
+        stoneMoves,
         won: true,
         died: false,
         deathReason: null,
@@ -452,11 +465,23 @@ export function stepState(level, state, dir) {
       fallingIndices.sort((a, b) => nextStones[b].y - nextStones[a].y);
       for (const idx of fallingIndices) {
         nextStones[idx].y += 1;
+        stoneMoves[activeStoneIds[idx]].to.y = nextStones[idx].y;
         movedAnyStone = true;
       }
       if (movedAnyStone) stoneFallSteps += 1;
-      // Remove stones that fell into the abyss
-      nextStones = nextStones.filter((s) => s.y < level.height);
+      // Remove stones that fell into the abyss while preserving their track metadata
+      const keptStones = [];
+      const keptIds = [];
+      for (let i = 0; i < nextStones.length; i++) {
+        if (nextStones[i].y < level.height) {
+          keptStones.push(nextStones[i]);
+          keptIds.push(activeStoneIds[i]);
+        } else {
+          stoneMoves[activeStoneIds[i]].fell = true;
+        }
+      }
+      nextStones = keptStones;
+      activeStoneIds = keptIds;
     }
   }
 
@@ -479,6 +504,7 @@ export function stepState(level, state, dir) {
       pushedStones,
       fallSteps,
       stoneFallSteps,
+      stoneMoves,
       won: status === 'won',
       died: status === 'fell' || status === 'bramble',
       deathReason: status === 'fell' || status === 'bramble' ? status : null,
