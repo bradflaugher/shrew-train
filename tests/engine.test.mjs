@@ -138,6 +138,69 @@ test('pushable mossy stones can be pushed, obey gravity, and support the train',
   assert.equal(r2.events.fallSteps, 0);
 });
 
+test('side-by-side stones push together and emit accurate per-stone move and fall tracks', () => {
+  // Both stones stay on solid ground
+  const flat = parseAsciiLevel([
+    '........',
+    '......E.',
+    '.10BB...',
+    '######..',
+  ]);
+  const rFlat = stepState(flat, createInitialState(flat), 'right');
+  assert.equal(rFlat.valid, true);
+  assert.equal(rFlat.events.pushedStones, 2);
+  assert.deepEqual(rFlat.state.stones, [{ x: 4, y: 2 }, { x: 5, y: 2 }]);
+  assert.deepEqual(rFlat.events.stoneMoves, [
+    { from: { x: 3, y: 2 }, pushed: { x: 4, y: 2 }, to: { x: 4, y: 2 }, fell: false },
+    { from: { x: 4, y: 2 }, pushed: { x: 5, y: 2 }, to: { x: 5, y: 2 }, fell: false },
+  ]);
+
+  // Outer stone drops onto a lower ledge while inner stone stays on upper ledge
+  const stepDown = parseAsciiLevel([
+    '........',
+    '......E.',
+    '.10BB...',
+    '#####...',
+    '.....#..',
+  ]);
+  const rStep = stepState(stepDown, createInitialState(stepDown), 'right');
+  assert.equal(rStep.valid, true);
+  assert.equal(rStep.events.pushedStones, 2);
+  assert.deepEqual(rStep.state.stones, [{ x: 4, y: 2 }, { x: 5, y: 3 }]);
+  assert.deepEqual(rStep.events.stoneMoves, [
+    { from: { x: 3, y: 2 }, pushed: { x: 4, y: 2 }, to: { x: 4, y: 2 }, fell: false },
+    { from: { x: 4, y: 2 }, pushed: { x: 5, y: 2 }, to: { x: 5, y: 3 }, fell: false },
+  ]);
+
+  // Pushing left off a ledge removes index-0 stone into abyss while tracking both stones accurately
+  const abyssLeft = parseAsciiLevel([
+    '........',
+    '......E.',
+    '..BB01..',
+    '..####..',
+    '........',
+  ]);
+  const rLeft = stepState(abyssLeft, createInitialState(abyssLeft), 'left');
+  assert.equal(rLeft.valid, true);
+  assert.equal(rLeft.events.pushedStones, 2);
+  assert.deepEqual(rLeft.state.stones, [{ x: 2, y: 2 }]);
+  assert.deepEqual(rLeft.events.stoneMoves, [
+    { from: { x: 2, y: 2 }, pushed: { x: 1, y: 2 }, to: { x: 1, y: 5 }, fell: true },
+    { from: { x: 3, y: 2 }, pushed: { x: 2, y: 2 }, to: { x: 2, y: 2 }, fell: false },
+  ]);
+  const surviving = rLeft.events.stoneMoves.filter((m) => !m.fell).map((m) => m.to);
+  assert.deepEqual(surviving, rLeft.state.stones);
+
+  // Pushing a single stone off a ledge also records its abyss fall track
+  const rSingle = stepState(abyssLeft, rLeft.state, 'left');
+  assert.equal(rSingle.valid, true);
+  assert.equal(rSingle.events.pushedStones, 1);
+  assert.deepEqual(rSingle.state.stones, []);
+  assert.deepEqual(rSingle.events.stoneMoves, [
+    { from: { x: 2, y: 2 }, pushed: { x: 1, y: 2 }, to: { x: 1, y: 5 }, fell: true },
+  ]);
+});
+
 test('exit burrow only wins once all stray shrews are recruited', () => {
   const lvl = parseAsciiLevel([
     '......',

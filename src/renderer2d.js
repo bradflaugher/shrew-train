@@ -285,9 +285,10 @@ export class Renderer2D {
       mq.addEventListener('change', (e) => { this.reducedMotion = e.matches; });
     }
 
-    // Ambient fireflies & burst particles
+    // Ambient fireflies, burst particles & tumbling stones
     this.fireflies = [];
     this.particles = [];
+    this.fallingStones = [];
     this._sprites = new Map();
     this._bg = null;
     this._bgKey = '';
@@ -338,6 +339,7 @@ export class Renderer2D {
     this.pending = [];
     this.hintDir = null;
     this.particles = [];
+    this.fallingStones = [];
     this.winStart = 0;
     this.sinkT = 0;
     this.oopsShake = 0;
@@ -409,15 +411,94 @@ export class Renderer2D {
     const fallDelay = fallSteps > 0 ? stepMs * 0.7 : 0;
     const fallMs = fallSteps > 0 ? Math.min(520, 150 * Math.sqrt(fallSteps)) : 0;
 
-    // Stones animate by index; if one tumbled into the abyss the indices shifted, so snap.
-    const stonesMatch = Boolean(prevState) && prevState.stones.length === nextState.stones.length;
-    let stoneDrop = 0;
-    if (stonesMatch && !rewind) {
-      for (let i = 0; i < nextState.stones.length; i++) {
-        stoneDrop = Math.max(stoneDrop, nextState.stones[i].y - prevState.stones[i].y);
-      }
+    if (rewind) {
+      this.fallingStones = [];
     }
-    const stoneMs = stoneDrop > 0 ? Math.min(520, 150 * Math.sqrt(stoneDrop)) : 0;
+
+    // Track each stone's individual slide & gravity path, including stones tumbling into the abyss.
+    let stoneAnims = null;
+    let stoneDrop = 0;
+    if (Array.isArray(ev.stoneMoves)) {
+      if (rewind) {
+        if (ev.stoneMoves.length === nextState.stones.length) {
+          stoneAnims = ev.stoneMoves.map((m) => ({
+            fromX: m.to.x,
+            fromY: m.fell ? Math.min(m.to.y, this.level.height + 0.4) : m.to.y,
+            midX: m.from.x,
+            midY: m.from.y,
+            toX: m.from.x,
+            toY: m.from.y,
+            fadeIn: Boolean(m.fell),
+          }));
+        }
+      } else {
+        const surviving = [];
+        for (const m of ev.stoneMoves) {
+          if (m.fell) {
+            const targetY = this.level.height + 0.75;
+            const drop = Math.max(0.5, targetY - m.pushed.y);
+            const dropMs = Math.min(560, 155 * Math.sqrt(drop));
+            stoneDrop = Math.max(stoneDrop, drop);
+            this.fallingStones.push({
+              start: now,
+              stepMs,
+              fallDelay: stepMs * 0.7,
+              dropMs,
+              fromX: m.from.x,
+              fromY: m.from.y,
+              midX: m.pushed.x,
+              midY: m.pushed.y,
+              toY: targetY,
+              pushDir: Math.sign(m.pushed.x - m.from.x),
+            });
+            const spot = { x: m.pushed.x, y: m.pushed.y };
+            this._after(stepMs * 0.7, () => {
+              const p = this._cellCenter(spot.x, spot.y);
+              this.spawnDust(p.x, p.y + this.tileSize * 0.36, this.theme.abyssMist, 5, 0.9);
+            });
+          } else {
+            const drop = Math.max(0, m.to.y - m.pushed.y);
+            stoneDrop = Math.max(stoneDrop, drop);
+            surviving.push({
+              fromX: m.from.x,
+              fromY: m.from.y,
+              midX: m.pushed.x,
+              midY: m.pushed.y,
+              toX: m.to.x,
+              toY: m.to.y,
+              fadeIn: false,
+            });
+            if (drop > 0) {
+              const dropMs = Math.min(520, 150 * Math.sqrt(drop));
+              const spot = { x: m.to.x, y: m.to.y };
+              this._after(stepMs * 0.7 + dropMs, () => {
+                const p = this._cellCenter(spot.x, spot.y);
+                this.spawnDust(p.x, p.y + this.tileSize * 0.44, this.theme.mossBright, 5, 1.0);
+              });
+            }
+          }
+        }
+        if (surviving.length === nextState.stones.length) {
+          stoneAnims = surviving;
+        }
+      }
+    } else if (prevState && prevState.stones.length === nextState.stones.length) {
+      stoneAnims = nextState.stones.map((cur, i) => {
+        const prev = prevState.stones[i];
+        const drop = rewind ? 0 : Math.max(0, cur.y - prev.y);
+        stoneDrop = Math.max(stoneDrop, drop);
+        return {
+          fromX: prev.x,
+          fromY: prev.y,
+          midX: cur.x,
+          midY: rewind ? cur.y : prev.y,
+          toX: cur.x,
+          toY: cur.y,
+          fadeIn: false,
+        };
+      });
+    }
+    const stoneMs = stoneDrop > 0 ? Math.min(560, 155 * Math.sqrt(stoneDrop)) : 0;
 
     const landAt = fallSteps > 0 ? fallDelay + fallMs : stepMs;
     const total = Math.max(stepMs, fallDelay + fallMs, stoneDrop > 0 ? stepMs * 0.7 + stoneMs : 0);
@@ -428,7 +509,7 @@ export class Renderer2D {
       fallMs,
       fallSteps,
       stoneMs,
-      stonesMatch,
+      stoneAnims,
       total,
       rewind,
       horizontal: nextState.facing === 'left' || nextState.facing === 'right',
@@ -1450,30 +1531,63 @@ export class Renderer2D {
   }
 
   _drawStones(ctx, now) {
-    const { state, prevState, tileSize: ts, originX: ox, originY: oy } = this;
+    const { state, tileSize: ts, originX: ox, originY: oy } = this;
     const a = this.anim;
     const e = a ? now - a.start : Infinity;
-    const animating = a && a.stonesMatch && e < a.total && prevState;
+    const animating = Boolean(a && a.stoneAnims && e < a.total);
+    const sprite = this._prop('stone', (g) => this._paintStone(g));
 
     for (let i = 0; i < state.stones.length; i++) {
       const cur = state.stones[i];
       let gx = cur.x;
       let gy = cur.y;
-      if (animating) {
-        const prev = prevState.stones[i];
+      let alpha = 1;
+      if (animating && a.stoneAnims[i]) {
+        const sa = a.stoneAnims[i];
         const stepT = easeOutCubic(clamp01(e / a.stepMs));
-        const drop = cur.y - prev.y;
-        gx = lerp(prev.x, cur.x, stepT);
+        gx = lerp(sa.fromX, sa.midX, stepT);
+        const drop = sa.toY - sa.midY;
         if (drop > 0 && !a.rewind) {
           // Pushed off a ledge: slide first, then fall with gravity
           const ms = Math.min(520, 150 * Math.sqrt(drop));
-          gy = prev.y + drop * easeInQuad(clamp01((e - a.stepMs * 0.7) / ms));
+          gy = lerp(sa.fromY, sa.midY, stepT) + drop * easeInQuad(clamp01((e - a.stepMs * 0.7) / ms));
         } else {
-          gy = lerp(prev.y, cur.y, stepT);
+          gy = lerp(sa.fromY, sa.toY, stepT);
         }
+        if (sa.fadeIn) alpha = clamp01(0.2 + 0.8 * stepT);
       }
-      ctx.drawImage(this._prop('stone', (g) => this._paintStone(g)),
-        ox + (gx - 0.5) * ts, oy + (gy - 0.5) * ts, ts * 2, ts * 2);
+      if (alpha < 1) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(sprite, ox + (gx - 0.5) * ts, oy + (gy - 0.5) * ts, ts * 2, ts * 2);
+        ctx.restore();
+      } else {
+        ctx.drawImage(sprite, ox + (gx - 0.5) * ts, oy + (gy - 0.5) * ts, ts * 2, ts * 2);
+      }
+    }
+
+    // Draw stones currently sliding off a ledge and tumbling into the abyss
+    if (this.fallingStones.length > 0) {
+      const stillFalling = [];
+      for (const fs of this.fallingStones) {
+        const fe = now - fs.start;
+        if (fe >= fs.fallDelay + fs.dropMs) continue;
+        stillFalling.push(fs);
+        const stepT = easeOutCubic(clamp01(fe / fs.stepMs));
+        const dropT = easeInQuad(clamp01((fe - fs.fallDelay) / fs.dropMs));
+        const gx = lerp(fs.fromX, fs.midX, stepT);
+        const gy = lerp(fs.fromY, fs.midY, stepT) + (fs.toY - fs.midY) * dropT;
+        const fadeStart = this.level.height - 0.35;
+        const alpha = clamp01(1 - (gy - fadeStart) / 1.1);
+        const tilt = this.reducedMotion ? 0 : fs.pushDir * 0.24 * dropT;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(ox + (gx + 0.5) * ts, oy + (gy + 0.5) * ts);
+        if (tilt) ctx.rotate(tilt);
+        ctx.drawImage(sprite, -ts, -ts, ts * 2, ts * 2);
+        ctx.restore();
+      }
+      this.fallingStones = stillFalling;
     }
   }
 

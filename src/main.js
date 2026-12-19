@@ -405,7 +405,7 @@ class ShrewTrainApp {
       return false;
     }
 
-    this.history.push(prev);
+    this.history.push({ state: prev, stoneMoves: res.events.stoneMoves });
     this.state = res.state;
     const timing = this.renderer.transitionState(prev, this.state, res.events) || {};
     const ev = res.events;
@@ -468,8 +468,9 @@ class ShrewTrainApp {
     clearTimeout(this.winTimer);
     clearTimeout(this.landTimer);
     const prev = this.state;
-    this.state = this.history.pop();
-    this.renderer.transitionState(prev, this.state, { rewind: true });
+    const entry = this.history.pop();
+    this.state = entry.state;
+    this.renderer.transitionState(prev, this.state, { rewind: true, stoneMoves: entry.stoneMoves });
     this.sound.playUndo();
     this.updateHUD();
     return this.history.length > 0;
