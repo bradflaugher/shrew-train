@@ -2103,6 +2103,8 @@ export class Renderer2D {
   _limbGoals(segs, plans, i, ts) {
     const seg = segs[i];
     const plan = plans[i];
+    // Undo and reset can blend from a plan whose supporting recruit has already left the train.
+    const step = plan.step !== null && segs[plan.step] ? plan.step : null;
     const at = (who, x, y) => {
       const [px, py] = this._shrewPoint(who, x, y, ts);
       return { x: px, y: py };
@@ -2122,9 +2124,9 @@ export class Renderer2D {
     }
 
     const onBack = () => {
-      const under = segs[plan.step];
-      const flat = plans[plan.step].heading === 'side';
-      const top = flat ? at(under, 0, -0.25).y : at(under, plans[plan.step].heading === 'up' ? 0.3 : -0.3, -0.1).y;
+      const under = segs[step];
+      const flat = plans[step].heading === 'side';
+      const top = flat ? at(under, 0, -0.25).y : at(under, plans[step].heading === 'up' ? 0.3 : -0.3, -0.1).y;
       return (x) => ({ x: under.x + x * seg.face * ts, y: top });
     };
 
@@ -2151,7 +2153,7 @@ export class Renderer2D {
     } else if (plan.grounded) {
       fore = [floor(0.19 + seg.anchor * 0.04), floor(0.27)];
       foreNear = false;
-    } else if (plan.step !== null) {
+    } else if (step !== null) {
       const back = onBack();
       fore = [back(0.17), back(0.27)];
     } else if (plan.posture === 'perch') {
@@ -2174,12 +2176,12 @@ export class Renderer2D {
           ? [this._clasp(seg, behind, ts), at(behind, 0.16, 0.2)]
           : [at(behind, 0.2, -0.2), at(behind, 0.02, -0.26)];
       } else if (plan.heading === 'side' && other.heading === 'down') {
-        hind = plan.step !== null ? [-0.2, -0.1].map(onBack())
+        hind = step !== null ? [-0.2, -0.1].map(onBack())
           : [at(seg, -0.44, 0.36 + flex), at(seg, -0.52, 0.2 - flex)];
       } else {
         hind = this._palms(behind, seg, other.heading === 'up', ts);
       }
-    } else if (plan.step !== null) {
+    } else if (step !== null) {
       hind = [-0.2, -0.1].map(onBack());
     } else {
       // Nobody behind: legs fly into an aerialist's split.

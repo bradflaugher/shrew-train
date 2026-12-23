@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { parseAsciiLevel, createInitialState, stepState } from '../src/engine.js';
 import { Renderer2D } from '../src/renderer2d.js';
+import { planTroupe } from '../src/troupe.js';
 
 const root = new URL('../', import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
@@ -209,4 +210,22 @@ test('Renderer2D animates both surviving and abyss-falling stones on side-by-sid
   assert.equal(renderer.anim.stoneAnims[0].toX, 2);
   assert.equal(renderer.anim.stoneAnims[1].fadeIn, false);
   assert.equal(renderer.anim.stoneAnims[1].toX, 3);
+});
+
+test('resetting while the leader stands on a recruit does not break the rewind blend', () => {
+  const level = parseAsciiLevel(['......', '......', '..01.E', '######']);
+  const plans = planTroupe(level, {
+    train: [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 2, y: 2 }, { x: 1, y: 2 }],
+    strays: [], stones: [], facing: 'left',
+  });
+  assert.equal(plans[0].step, 3);
+  const renderer = new Renderer2D({ getContext: () => ({}) });
+  const place = { ts: 50, ox: 0, oy: 0, now: 0, calm: false };
+  // Only the two starting shrews are left when the previous pose is blended away.
+  const segs = [0, 1].map((i) => renderer._poseShrew(place, i, { x: i, y: 1 }, plans[i], plans[i], 0));
+  for (const i of [0, 1]) {
+    for (const limb of renderer._limbGoals(segs, plans, i, 50)) {
+      assert.ok(Number.isFinite(limb.x) && Number.isFinite(limb.y));
+    }
+  }
 });
