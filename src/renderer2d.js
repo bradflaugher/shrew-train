@@ -68,6 +68,16 @@ const POSTURES = {
 // The painted top of a sapling fork or stone sits below the grid cell edge.
 const FOOTING_Y = { ground: 0, nest: 0.25, stone: 0.11 };
 const JOIN_MS = 430;
+// Fog banks, back to front. `rise` and `height` are in tiles from the bottom of the board;
+// `depth` darkens a bank towards the forest so nearer ones do not wash out the controls.
+const MIST_FAR = [
+  { seed: 1, rise: -1.15, height: 3.0, speed: 0.045, alpha: 0.5, depth: 0.28 },
+  { seed: 2, rise: -0.7, height: 2.7, speed: -0.07, alpha: 0.6, depth: 0.42 },
+];
+const MIST_NEAR = [
+  { seed: 3, rise: -0.42, height: 2.5, speed: 0.11, alpha: 0.62, depth: 0.45, deep: true },
+  { seed: 4, rise: 0.12, height: 2.6, speed: -0.16, alpha: 0.66, depth: 0.6, deep: true },
+];
 
 /** Settled placement of one planned shrew: posture plus how it answers the weight it carries. */
 function stance(plan) {
@@ -928,13 +938,14 @@ export class Renderer2D {
       ctx.save();
       ctx.translate(shakeX, 0);
 
+      this._drawMistBank(ctx, now, MIST_FAR);
       this._drawTerrain(ctx);
       this._drawExit(ctx, now);
       this._drawTapHints(ctx, now);
       this._drawStrays(ctx, now);
       this._drawStones(ctx, now);
       this._drawTrain(ctx, now);
-      this._drawAbyssMist(ctx, now);
+      this._drawMistBank(ctx, now, MIST_NEAR);
       if (this.hintDir && this.state.status === 'playing') {
         this._drawHintArrow(ctx, now);
       }
@@ -1065,7 +1076,6 @@ export class Renderer2D {
       }
     }
 
-    this._paintBigTop(ctx, W * 0.115, H * 0.84, short * 0.125);
     this._paintLanterns(ctx, W, H, short);
 
     // Small foreground fronds and scattered bokeh around the edge of the clearing.
@@ -1113,41 +1123,6 @@ export class Renderer2D {
     }
     this._bgKey = key;
     return bg;
-  }
-
-  /** Far off between the trunks, a very small circus has pitched its tent for the night. */
-  _paintBigTop(ctx, x, y, size) {
-    const th = this.theme;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(size, size);
-    wash(ctx, 0, -0.35, 1.25, 0.85, th.exitGlow + '30');
-    ctx.globalAlpha = 0.62;
-    const roof = 'M0 -.98 Q-.14 -.62 -.66 -.42 L.66 -.42 Q.14 -.62 0 -.98Z';
-    const wall = 'M-.60 -.42 L-.55 .02 L.55 .02 L.60 -.42Z';
-    const cream = '#e9cfa6';
-    const red = '#9c4750';
-    paint(ctx, cream, roof);
-    paint(ctx, cream, wall);
-    for (const side of [-1, 1]) {
-      paint(ctx, red, `M0 -.98 Q${side * .12} -.62 ${side * .47} -.42 L${side * .66} -.42 Q${side * .14} -.62 0 -.98Z`);
-      paint(ctx, red, `M${side * .43} -.42 L${side * .39} .02 L${side * .55} .02 L${side * .60} -.42Z`);
-      paint(ctx, red, `M${side * .09} -.42 L${side * .22} -.42 L${side * .20} .02 L${side * .08} .02Z`);
-    }
-    paint(ctx, red, 'M0 -.98 L-.10 -.42 L.10 -.42Z');
-    // Warm light spills from the open flap.
-    paint(ctx, th.exitGlow, 'M0 -.36 Q-.05 -.12 -.15 .02 L.15 .02 Q.05 -.12 0 -.36Z');
-    paint(ctx, '#fff0c0', 'M0 -.24 Q-.025 -.08 -.08 .02 L.08 .02 Q.025 -.08 0 -.24Z');
-    for (let i = 0; i < 9; i++) dab(ctx, i % 2 ? red : cream, -0.6 + i * 0.15, -0.41, 0.075, 0.05);
-    line(ctx, cream, 0.018, 'M0 -.97 V-1.14');
-    paint(ctx, th.mushroomCap, 'M.005 -1.14 Q.09 -1.16 .17 -1.09 Q.09 -1.08 .005 -1.05Z');
-    // Night haze settles over the clearing.
-    ctx.globalAlpha = 1;
-    for (let i = 0; i < 9; i++) {
-      dab(ctx, th.middle[i % 3], -0.72 + i * 0.18, 0.04 + (i % 2) * 0.03, 0.2, 0.09, (i - 4) * 0.05);
-    }
-    wash(ctx, 0, -0.4, 1.0, 0.8, th.middle[1] + '38');
-    ctx.restore();
   }
 
   /** Strings of paper lanterns swagged through the canopy at either side of the stage. */
@@ -2604,24 +2579,83 @@ export class Renderer2D {
     }
   }
 
-  /** The fog swallows a falling caravan at the bottom edge of the grid. */
-  _drawAbyssMist(ctx, now) {
-    const { level, tileSize: ts, originX: ox, originY: oy, theme: th } = this;
-    const bw = level.width * ts;
-    const y = oy + level.height * ts;
-    const time = this.reducedMotion ? 0 : now * 0.0004;
+  /**
+   * A sea of fog fills the forest below the ledges, drifting in overlapping banks.
+   * Far banks roll behind the terrain; the near ones swallow a falling caravan.
+   */
+  _drawMistBank(ctx, now, layers) {
+    const { viewW: W, viewH: H, tileSize: ts, originY: oy, level } = this;
+    const floor = oy + level.height * ts;
+    const time = this.reducedMotion ? 0 : now / 1000;
+    // Overscan so the shake after a fall never uncovers an edge.
+    const pad = 12;
     ctx.save();
-    ctx.globalAlpha = 0.5;
-    this._blob(ctx, '#151320', ox + bw * 0.5, y + ts * 0.3, bw * 0.65, ts * 0.95);
-    ctx.globalAlpha = 0.21;
-    this._blob(ctx, th.abyssMist, ox + bw * 0.5, y + ts * 0.14, bw * 0.65, ts * 0.35);
-    for (let i = 0; i < 7; i++) {
-      const phase = time + i * 1.6;
-      const x = ox + bw * (i / 6 + Math.sin(phase) * 0.035);
-      ctx.globalAlpha = 0.11 + Math.sin(phase * 0.8) * 0.038;
-      this._blob(ctx, th.abyssMist, x, y + ts * (0.16 + Math.sin(phase) * 0.11), bw * 0.18, ts * 0.41);
+    for (const layer of layers) {
+      const sprite = this._mistSprite(layer);
+      const h = Math.max(110, ts * layer.height);
+      const w = h * sprite.width / sprite.height;
+      const y = floor + ts * (layer.rise + Math.sin(time * 0.35 + layer.seed) * 0.045);
+      // Tall screens get more banks further down, each fainter, so the fog keeps its texture.
+      for (let row = 0; row === 0 || (layer.deep && y + row * h * 0.52 < H); row++) {
+        const drift = time * layer.speed * ts * (row % 2 ? -0.8 : 1) + (layer.seed + row * 2.7) * 97;
+        const shift = (drift % w + w) % w;
+        ctx.globalAlpha = layer.alpha * Math.max(0.45, 1 - row * 0.16);
+        for (let x = shift - w - pad; x < W + pad; x += w) {
+          ctx.drawImage(sprite, x, y + row * h * 0.52, w, h);
+        }
+      }
     }
     ctx.restore();
+  }
+
+  /** One seamless, sideways-tiling fog bank: soft billows brushed over a rising haze. */
+  _mistSprite(layer) {
+    const th = this.theme;
+    const key = `${th.id}:mist${layer.seed}`;
+    let sprite = this._props.get(key);
+    if (sprite) return sprite;
+    const W = 1024;
+    const H = 256;
+    sprite = document.createElement('canvas');
+    sprite.width = W;
+    sprite.height = H;
+    const ctx = sprite.getContext('2d');
+    const random = brushRandom(4021 + layer.seed * 331);
+    const mix = (a, b, t) => {
+      const from = hexToRgb(a);
+      const to = hexToRgb(b);
+      return `#${from.map((c, i) => Math.round(lerp(c, to[i], t)).toString(16).padStart(2, '0')).join('')}`;
+    };
+    const body = mix(mix(th.abyssMist, '#a3a7b4', 0.42), th.middle[0], layer.depth);
+    const crest = mix(body, th.moonColor, 0.34);
+    const hollow = mix(body, th.foreground[1], 0.5);
+    // Whole waves only, so the right edge meets the left.
+    const swell = (x) => H * (0.34 + 0.09 * Math.sin(x / W * TAU * 2 + layer.seed)
+      + 0.055 * Math.sin(x / W * TAU * 5 + layer.seed * 2.3));
+    const puff = (x, y, rx, ry, color) => {
+      for (const wrap of [-W, 0, W]) {
+        if (x + wrap + rx > 0 && x + wrap - rx < W) wash(ctx, x + wrap, y, rx, ry, color);
+      }
+    };
+    const haze = ctx.createLinearGradient(0, H * 0.3, 0, H);
+    haze.addColorStop(0, body + '00');
+    haze.addColorStop(0.4, body + '78');
+    haze.addColorStop(1, body + '00');
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 95; i++) {
+      const x = random() * W;
+      const drop = random();
+      const r = 24 + random() * 40;
+      const y = Math.min(H * 0.8 - r, swell(x) + drop * H * 0.36);
+      const fade = drop < 0.6 ? 1 : 0.6;
+      puff(x, y + r * 0.55, r * 1.3, r * 0.75, hollow + (fade < 1 ? '30' : '4c'));
+      puff(x, y, r * 1.12, r * 0.86, (drop < 0.4 ? crest : body) + (fade < 1 ? '3a' : '62'));
+      // The upper shoulder of each billow catches the moon.
+      if (drop < 0.4) puff(x + r * 0.12, y - r * 0.32, r * 0.62, r * 0.36, crest + '58');
+    }
+    this._props.set(key, sprite);
+    return sprite;
   }
 
   _drawHintArrow(ctx, now) {
