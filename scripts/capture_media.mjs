@@ -16,6 +16,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generateLevel, solveLevel } from '../src/engine.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -32,6 +33,8 @@ function loadPlaywright() {
 }
 
 const { chromium } = loadPlaywright();
+
+const OG_MOVES = 22;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -70,8 +73,17 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
 
-  await page.goto(baseUrl, { waitUntil: 'networkidle' });
-  await page.waitForTimeout(1000);
+  const keyMap = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+
+  // Share card: stop mid-solution, while the whole troupe is stacked in a tower.
+  const [seed, diff] = ['shrew-moon-3', 'moonhollow'];
+  const level = generateLevel(seed, diff);
+  await page.goto(`${baseUrl}?seed=${seed}&diff=${diff}`, { waitUntil: 'networkidle' });
+  for (const dir of solveLevel(level).solution.slice(0, OG_MOVES)) {
+    await page.keyboard.press(keyMap[dir]);
+    await page.waitForTimeout(650);
+  }
+  await page.waitForTimeout(3200); // let the toast clear
   await page.screenshot({ path: path.join(root, 'og-image.png') });
 
   // Animated gameplay GIF (800x500 -> 720px wide) solving Sprout Trail 1 via Hint.
@@ -86,7 +98,6 @@ try {
   await snap();
   await snap();
 
-  const keyMap = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
   for (let step = 0; step < 26; step++) {
     if (await page.locator('#scrim.show').count()) break;
     await page.locator('#btn-hint').click();

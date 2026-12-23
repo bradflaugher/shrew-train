@@ -13,6 +13,8 @@ In nature, baby shrews travel in a **caravan**, each holding onto the tail of th
 ## Features
 
 - **Cantilever gravity & stone physics** — your entire caravan stays aloft as long as even one shrew rests on mossy ground, a stray shrew perched in a sapling, or a grounded stone.
+- **A shrew cirque** — nobody floats: every shrew's weight is traced back to solid footing, and paws visibly stand on shoulders, clasp ankles, and brace the friend they are holding up in towers, handstands, trapeze hangs, and bridges.
+- **Ten-shrew cast** — distinct coats, markings, and little forest costumes, dealt afresh for each trail. Strays keep their look when they somersault aboard.
 - **Exact BFS solver & live hints** — every procedural trail is verified solvable with optimal Par, and the Hint button (`H`) computes the exact optimal next step from your current state.
 - **4 Forest Tiers + Custom Clearing** — *Sprout*, *Canopy*, *Deepwood*, and *Moonhollow*, plus a Daily Forest (`?daily=YYYY-MM-DD`) and shareable `?seed=` URLs.
 - **3 Nocturnal Forest Themes** — *Moonlit Moss*, *Mushroom Glade*, and *Autumn Hollow* on a crisp HiDPI 2D Canvas with bioluminescent fireflies and procedural WebAudio foley.
